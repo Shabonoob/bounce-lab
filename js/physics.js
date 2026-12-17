@@ -1,0 +1,333 @@
+import { defaults, inlet, width, height } from './config.js';
+
+const dot = (x,y,nx,ny) => x * nx + y * ny;
+const tau = Math.PI * 2;
+
+function segment(id, a, b, kind = 'wall') {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const length = Math.hypot(dx, dy);
+  return { id, kind, x:a[0], y:a[1], tx:dx/length, ty:dy/length, length, nx:dy/length, ny:-dx/length };
+}
+
+function inside(x, y, outline) {
+  let result = false;
+  for (let i = 0, j = outline.length - 1; i < outline.length; j = i++) {
+    const [ax,ay] = outline[i], [bx,by] = outline[j];
+    if ((ay > y) !== (by > y) && x < (bx-ax)*(y-ay)/(by-ay)+ax) result = !result;
+  }
+  return result;
+}
+
+export class Physics {
+  constructor(cabinet, emit = () => {}, random = Math.random) {
+    this.params = { ...defaults };
+    this.emit = emit;
+    this.random = random;
+    this.coins = [];
+    this.nextId = 1;
+    this.time = 0;
+    this.setCabinet(cabinet);
+  }
+
+  setCabinet(cabinet) {
+    this.cabinet = cabinet;
+    this.walls = cabinet.outline.slice(1).map((point,index) => segment('wall'+index,cabinet.outline[index],point));
+    this.circles = cabinet.fans.map((item,index) => ({ ...item, kind:'fan', id:'fan'+index }));
+    this.obstacles = cabinet.obstacles.map((points,index) =>
+      points.map((point,i) => segment('obstacle'+index,point,points[(i+1)%points.length])));
+    this.setPads([cabinet.slots[0].id]);
+    for (const coin of this.coins) coin.state = 'reset';
+    for (const coin of this.coins) this.launch(coin);
+  }
+
+  setPads(ids) {
+    for (const wall of this.walls) wall.pads = [];
+    for (const edges of this.obstacles) for (const edge of edges) edge.pad = null;
+    for (const slot of this.cabinet.slots) {
+      if (!ids.includes(slot.id)) continue;
+      if (slot.mount.obstacle !== undefined) {
+        this.obstacles[slot.mount.obstacle][slot.mount.wall].pad = {kind:'pad',id:slot.id};
+        continue;
+      }
+      const wall = this.walls[slot.mount.wall];
+      wall.pads.push({
+        id:slot.id, kind:'pad',
+        start:slot.mount.along-slot.length/2,
+        end:slot.mount.along+slot.length/2
+      });
+    }
+  }
+
+  spawn(tier = 1, type = 'normal', pose = null) {
+    const coin = {id:this.nextId++, tier, type, born:this.time, lastHit:-Infinity, contacts:new Set()};
+    this.coins.push(coin);
+    if (pose) {
+      Object.assign(coin,pose,{state:'active',prevX:pose.x,prevY:pose.y,low:0,outside:0});
+    } else this.launch(coin);
+    return coin;
+  }
+
+  launch(coin) {
+    // Reserve a belt position behind the last outstanding coin.
+    let startAt = this.time;
+    for (const other of this.coins) {
+      if (other.state === 'belt' || other.state === 'waiting')
+        startAt = Math.max(startAt,other.startAt + inlet.pitch/inlet.speed);
+    }
+    Object.assign(coin,{startAt,x:inlet.start,y:inlet.y,vx:inlet.speed,vy:0,
+      state:startAt > this.time ? 'waiting' : 'belt',entered:false});
+    coin.low = 0;
+    coin.outside = 0;
+    coin.contacts.clear();
+    coin.prevX = coin.x;
+    coin.prevY = coin.y;
+  }
+
+  feed(coin,now,h) {
+    if (now < coin.startAt) return;
+    coin.state = 'belt';
+    coin.x = inlet.start + (now-coin.startAt)*inlet.speed;
+    if (coin.x < inlet.x) return;
+    const remaining = Math.min(h,(coin.x-inlet.x)/inlet.speed);
+    coin.x = inlet.x;
+    coin.state = 'active';
+    coin.vx = (this.cabinet.launchVX ?? 32)+(this.random()-0.5)*(this.cabinet.launchSpread ?? 38);
+    this.emit({kind:'launch',coin});
+    if (remaining > 0) this.advance(coin,remaining);
+  }
+
+  queue(coin) {
+    coin.entered = false;
+    coin.state = 'queued';
+    coin.readyAt = this.time + 0.30;
+    this.emit({kind:'reinsert',coin});
+  }
+
+  step(dt) {
+    this.time += dt;
+    const p = this.params;
+    const substeps = Math.max(1,Math.ceil(p.maxSpeed * dt / (p.radius * 0.68)));
+    const h = dt / substeps;
+    for (const coin of this.coins) {
+      if (coin.state === 'queued' && this.time >= coin.readyAt) this.launch(coin);
+      coin.prevX = coin.x;
+      coin.prevY = coin.y;
+    }
+    for (let n = 0; n < substeps; n++) {
+      for (const coin of this.coins) {
+        if (coin.state === 'active') this.advance(coin,h);
+        else if (coin.state === 'belt' || coin.state === 'waiting')
+          this.feed(coin,this.time-(substeps-1-n)*h,h);
+      }
+      if (p.pairMode !== 'off') this.collideCoins();
+    }
+  }
+
+  cap(coin) {
+    const speed = Math.hypot(coin.vx,coin.vy);
+    if (speed <= this.params.maxSpeed) return;
+    const scale = this.params.maxSpeed / speed;
+    coin.vx *= scale;
+    coin.vy *= scale;
+  }
+
+  advance(coin,dt) {
+    const p = this.params, r = p.radius;
+    coin.vy += p.gravity * dt;
+    this.cap(coin);
+    const oldY = coin.y;
+    coin.x += coin.vx * dt;
+    coin.y += coin.vy * dt;
+    if (!coin.entered) {
+      const left = inlet.left+r, right = inlet.right-r;
+      if (coin.x < left || coin.x > right) {
+        coin.vx = (coin.x < left ? 1 : -1)*Math.abs(coin.vx)*p.wall;
+        coin.x = Math.max(left,Math.min(right,coin.x));
+      }
+      if (coin.y < inlet.gateY) return;
+      coin.entered = true;
+    }
+    if (coin.entered && coin.x > inlet.left-r && coin.x < inlet.right+r &&
+        oldY >= inlet.gateY-r && coin.y < inlet.gateY+r && coin.vy < 0) {
+      coin.y = inlet.gateY+r+0.01;
+      this.reflect(coin,0,1,{kind:'wall'});
+    }
+    for (const wall of this.walls) this.hitWall(coin,wall,r);
+    for (const obstacle of this.obstacles) this.hitObstacle(coin,obstacle,r);
+    for (const circle of this.circles) {
+      const dx = coin.x-circle.x, dy = coin.y-circle.y, distance = Math.hypot(dx,dy);
+      const target = circle.r+r;
+      if (distance >= target) continue;
+      const nx = distance > 0.0001 ? dx/distance : 0, ny = distance > 0.0001 ? dy/distance : -1;
+      coin.x = circle.x+nx*(target+0.01);
+      coin.y = circle.y+ny*(target+0.01);
+      this.reflect(coin,nx,ny,circle);
+    }
+    const speed = Math.hypot(coin.vx,coin.vy);
+    if (speed < 57) coin.low += dt;
+    else if (speed > 90) coin.low = 0;
+    if (coin.low > 0.85) {
+      coin.low = 0;
+      coin.vy = -Math.max(p.bounce,145);
+      coin.vx += (width/2-coin.x)*0.55;
+      this.emit({kind:'unstick',coin});
+    }
+    if (coin.entered && !inside(coin.x,coin.y,this.cabinet.outline)) coin.outside += dt;
+    else coin.outside = 0;
+    if (coin.outside > 0.11 || coin.y > height+30 || coin.y < -45 || coin.x < -30 || coin.x > width+30) this.queue(coin);
+  }
+
+  hitWall(coin,wall,r) {
+    if (!wall.pads.length) {
+      this.hitSegment(coin,wall,r);
+      return;
+    }
+    // The rail is continuous. Its active pad changes the response, not the contact geometry.
+    const along = dot(coin.x-wall.x,coin.y-wall.y,wall.tx,wall.ty);
+    const pad = wall.pads.find(item => along >= item.start && along <= item.end);
+    const hit = this.hitSegment(coin,wall,r,pad);
+    for (const item of wall.pads) {
+      if (item !== pad || !hit) coin.contacts.delete(item.id);
+    }
+  }
+
+  hitObstacle(coin,edges,r) {
+    let inner = true, nearest = Infinity, contact;
+    for (const edge of edges) {
+      const x = coin.x-edge.x, y = coin.y-edge.y;
+      if (dot(x,y,edge.nx,edge.ny) > 0) inner = false;
+      const along = Math.max(0,Math.min(edge.length,dot(x,y,edge.tx,edge.ty)));
+      const px = edge.x+edge.tx*along, py = edge.y+edge.ty*along;
+      const dx = coin.x-px, dy = coin.y-py;
+      const square = dx*dx+dy*dy;
+      if (square < nearest) {
+        nearest = square;
+        contact = {edge,px,py,dx,dy};
+      }
+    }
+    if (!inner && nearest > r*r) {
+      if (nearest > (r+0.9)**2) {
+        for (const edge of edges) if (edge.pad) coin.contacts.delete(edge.pad.id);
+      }
+      return;
+    }
+    const {edge,px,py,dx,dy} = contact;
+    const distance = Math.sqrt(nearest);
+    const useEdge = inner || distance < 1e-5;
+    const nx = useEdge ? edge.nx : dx/distance, ny = useEdge ? edge.ny : dy/distance;
+    coin.x = px+nx*(r+0.015);
+    coin.y = py+ny*(r+0.015);
+    // Treat a continuous touch across the shared vertex as a single reward.
+    const pad = ny > 0 ? edge.pad : null;
+    const held = pad && edges.some(e => e.pad && coin.contacts.has(e.pad.id));
+    if (held) coin.contacts.add(pad.id);
+    this.reflect(coin,nx,ny,pad ?? edge);
+  }
+
+  hitSegment(coin,surface,r,response = surface) {
+    const dx = coin.x-surface.x, dy = coin.y-surface.y;
+    const along = dot(dx,dy,surface.tx,surface.ty);
+    if (along < -r-1 || along > surface.length+r+1) return false;
+    const normal = dot(dx,dy,surface.nx,surface.ny);
+    if (Math.abs(normal) > r+1) return false;
+    const clamped = Math.max(0,Math.min(surface.length,along));
+    const px = surface.x+surface.tx*clamped, py = surface.y+surface.ty*clamped;
+    const ox = coin.x-px, oy = coin.y-py;
+    const distance = Math.hypot(ox,oy);
+    if (distance > r+0.9) return false;
+    if (distance <= r) {
+      let nx = surface.nx, ny = surface.ny;
+      if (distance > 0.0001 && normal >= 0) {
+        nx = ox/distance;
+        ny = oy/distance;
+      }
+      coin.x = px+nx*(r+0.015);
+      coin.y = py+ny*(r+0.015);
+      this.reflect(coin,nx,ny,response);
+    }
+    return true;
+  }
+
+  reflect(coin,nx,ny,surface) {
+    const incoming = dot(coin.vx,coin.vy,nx,ny);
+    if (incoming >= -0.25) return;
+    const p = this.params;
+    const isFan = surface.kind === 'fan';
+    const isPad = surface.kind === 'pad';
+    const tangent = dot(coin.vx,coin.vy,-ny,nx)*(1-p.friction);
+    const floor = ny < -0.42 ? p.bounce*(-ny) : 0;
+    const normal = Math.max(floor,-incoming*(isPad ? p.pad : p.wall),isFan ? p.fan*0.78 : 0);
+    let vx = nx*normal-ny*tangent, vy = ny*normal+nx*tangent;
+    if (isFan) {
+      vx = vx*(1-surface.steer)+surface.biasX*p.fan*surface.steer;
+      vy = vy*(1-surface.steer)+surface.biasY*p.fan*surface.steer;
+      const speed = Math.hypot(vx,vy);
+      if (speed > 0.0001 && speed < p.fan) {
+        vx *= p.fan/speed;
+        vy *= p.fan/speed;
+      }
+      const separation = dot(vx,vy,nx,ny);
+      if (separation < 62) {
+        vx += nx*(62-separation);
+        vy += ny*(62-separation);
+      }
+    }
+    const angle = (this.random()-0.5)*p.jitter*2;
+    coin.vx = vx*Math.cos(angle)-vy*Math.sin(angle);
+    coin.vy = vy*Math.cos(angle)+vx*Math.sin(angle);
+    this.cap(coin);
+    coin.lastHit = this.time;
+    if (!isPad || !coin.contacts.has(surface.id)) {
+      this.emit({kind:surface.kind,coin,id:surface.id,x:coin.x-nx*p.radius,y:coin.y-ny*p.radius,nx,ny,speed:-incoming,
+        vx:coin.vx,vy:coin.vy});
+      if (isPad) coin.contacts.add(surface.id);
+    }
+  }
+
+  // Pair separation can push a newly admitted coin back up through the gate,
+  // even while its velocity points down. Keep the correction on the inside.
+  constrainGate(coin) {
+    if (coin.y < inlet.gateY && coin.x >= inlet.left && coin.x <= inlet.right)
+      coin.y = inlet.gateY + 0.01;
+  }
+
+  collideCoins() {
+    const p = this.params, diameter = 2*p.pairRadius;
+    for (let i = 0; i < this.coins.length; i++) {
+      const a = this.coins[i];
+      if (a.state !== 'active' || !a.entered) continue;
+      for (let j = i+1; j < this.coins.length; j++) {
+        const b = this.coins[j];
+        if (b.state !== 'active' || !b.entered) continue;
+        const dx = b.x-a.x, dy = b.y-a.y;
+        if (Math.abs(dx) >= diameter || Math.abs(dy) >= diameter) continue;
+        const square = dx*dx+dy*dy;
+        if (square >= diameter*diameter) continue;
+        const distance = Math.sqrt(square);
+        const angle = (i+j)*tau/13;
+        const nx = distance > 0.0001 ? dx/distance : Math.cos(angle);
+        const ny = distance > 0.0001 ? dy/distance : Math.sin(angle);
+        const rvx = a.vx-b.vx, rvy = a.vy-b.vy;
+        const approach = dot(rvx,rvy,nx,ny);
+        if (p.pairMode === 'selective' && (approach < p.pairSpeed || approach < Math.hypot(rvx,rvy)*p.pairAngle)) continue;
+        const push = (diameter-distance)*0.5+0.01;
+        a.x -= push*nx;
+        a.y -= push*ny;
+        b.x += push*nx;
+        b.y += push*ny;
+        this.constrainGate(a);
+        this.constrainGate(b);
+        if (approach <= 0) continue;
+        const impulse = approach*0.88;
+        a.vx -= impulse*nx;
+        a.vy -= impulse*ny;
+        b.vx += impulse*nx;
+        b.vy += impulse*ny;
+        this.cap(a);
+        this.cap(b);
+        this.emit({kind:'pair',coin:a,other:b,speed:approach});
+      }
+    }
+  }
+}

@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#090e2a">
+  <meta name="application-name" content="BOUNCE LAB">
+  <meta name="description" content="コインを弾いて、合成して、あなただけの宇宙の造幣所を育てよう。">
+  <title>BOUNCE LAB</title>
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="./icons/favicon.png">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <div id="sky" aria-hidden="true"></div>
+  <main class="console" aria-label="Bounce Lab">
+    <header class="masthead">
+      <h1 aria-label="BOUNCE LAB">BOUNCE LAB</h1>
+      <button id="ascend" type="button"><i data-icon="rise"></i><span id="asc-label">ASCEND</span></button>
+      <button class="gear" id="settings" type="button" aria-label="設定" title="設定"><i data-icon="settings"></i></button>
+    </header>
+    <section class="wallet" aria-label="収益">
+      <div class="bank"><span class="eyebrow">CASH</span><strong id="cash">$0</strong></div>
+      <div class="rates">
+        <div><i data-icon="rate"></i><strong id="income">$0<span>/s</span></strong></div>
+        <div><span>累計</span><strong id="lifetime">$0</strong></div>
+      </div>
+    </section>
+
+    <section class="arena" id="arena" aria-label="コイン筐体">
+      <div class="stage" id="stage">
+        <canvas id="machine" width="800" height="916" aria-hidden="true"></canvas>
+        <div id="three" aria-hidden="true"></div>
+        <p id="render-paused" hidden>描画停止中 · ゲームは進行しています</p>
+        <canvas id="effects" width="800" height="916" aria-hidden="true"></canvas>
+        <div id="slots" hidden></div>
+        <div id="serial"><span id="mode-label" hidden></span><span id="model"></span><strong id="current-chamber">基本型</strong></div>
+      </div>
+      <div class="arena-note" id="placement" hidden>
+        <span>設置するスロットを選択</span><button id="cancel" type="button">取消</button>
+      </div>
+      <div class="toast" id="toast" role="status" hidden></div>
+      <p class="error" id="boot-error" hidden>起動できませんでした。ページを再読み込みしてください。</p>
+      </section>
+    <div class="status">
+      <span aria-label="コイン"><i data-icon="coin"></i><b id="count">1</b>枚</span>
+      <span aria-label="パッド"><i data-icon="pad"></i><b id="pad-count">1</b>枚</span>
+      <span>最高 <b id="top-tier">T1</b></span><span>最低 <b id="minimum">T1</b></span>
+    </div>
+    <div id="card-hud" hidden></div>
+    <footer class="actions">
+      <button id="add-pad" class="action" type="button">
+        <span class="symbol pad-symbol" aria-hidden="true"></span><strong>ADD PAD</strong><small id="pad-price">$350</small>
+      </button>
+      <button id="add-coin" class="action primary" type="button">
+        <span class="symbol coin-symbol" aria-hidden="true"></span><strong>ADD COIN</strong><span id="coin-batch"></span><small id="coin-price">$4</small>
+      </button>
+      <button id="merge" class="action" type="button">
+        <span class="symbol merge-symbol" aria-hidden="true"></span><strong>MERGE</strong><span id="merge-tier"></span><small id="merge-price">同Tier 2枚</small>
+      </button>
+    </footer>
+    <div id="production-tools" hidden>
+      <button id="bulk5" hidden>ADD ×5</button><button id="bulk10" hidden>ADD ×10</button><button id="bulk-max" hidden>ADD MAX</button>
+      <button id="merge-chain" hidden>MERGE CHAIN</button><button id="auto-config" hidden>AUTO</button>
+    </div>
+    <nav class="sections" aria-label="メイン">
+      <button id="upgrades" title="初回アセンションで解放">UPGRADES</button><button id="missions-tab" disabled>MISSIONS</button>
+      <button id="play" aria-current="page">PLAY</button><button id="collections-tab" disabled>COLLECTIONS</button><button id="chambers-tab">CHAMBERS</button>
+    </nav>
+  </main>
+  <div id="save-warning" role="alert" hidden></div>
+  <dialog id="ascension">
+    <header><h2>アセンション</h2><button data-close>閉じる</button></header>
+    <section class="panel">
+      <p class="reward"><b id="points">0</b> SP<small>今回の獲得予定</small></p>
+      <dl>
+        <dt>最高到達Tier</dt><dd id="asc-tier"></dd>
+        <dt>累計獲得Cash</dt><dd id="asc-cash"></dd>
+        <dt>プレイ時間</dt><dd id="asc-time"></dd>
+        <dt>アセンション回数</dt><dd id="times"></dd>
+      </dl>
+      <p id="threshold"></p><progress id="progress" max="1"></progress>
+      <button class="commit" id="start-ascension">アセンションへ進む</button>
+    </section>
+  </dialog>
+  <dialog id="confirm-ascension">
+    <header><h2>新しい周回を始めますか？</h2></header>
+    <section class="panel">
+      <p class="reward"><b id="award"></b> SP<small>獲得するスキルポイント</small></p>
+      <p class="lost"><b>リセット</b>Cash、累計収益、コイン、追加パッド、Tier、購入回数、経過時間をリセットします。進行中の合成と投入も終了します。</p>
+      <p class="kept"><b>引き継ぎ</b>SP、Gem、Card Essence、スキル、カード、解放状況、アカウント記録、設定を引き継いで新しい周回を始めます。</p>
+      <p id="next-on-ascend"></p>
+      <button id="cancel-ascension" data-close>キャンセル</button>
+      <button class="commit" id="confirm">確定して周回開始</button>
+    </section>
+  </dialog>
+  <dialog id="skills">
+    <header><h2>UPGRADES</h2><button data-close>閉じる</button></header>
+    <section class="tree-panel">
+      <div class="tree-info"><strong><b id="balance"></b> SP</strong><span id="tree-progress"></span></div>
+      <p id="skill-status"></p>
+      <details id="skill-history" hidden><summary>最近のアセンション</summary><div id="records"></div></details>
+      <div id="tree-content" hidden>
+        <div class="zoom-tools"><button id="tree-home">起点</button><button id="tree-fit">全体</button><button id="tree-out" aria-label="縮小">−</button><button id="tree-in" aria-label="拡大">＋</button></div>
+        <div id="tree-viewport" tabindex="0" aria-label="スキルツリー"><div id="tree-space"><div id="tree-map"></div></div></div>
+        <section class="node-detail"><b id="node-name"></b><small id="node-level"></small>
+          <p id="node-effect"></p><p id="node-condition"></p><button id="node-buy"></button>
+        </section>
+      </div>
+    </section>
+  </dialog>
+
+  <dialog id="offline-result">
+    <header><h2 id="offline-heading">オフラインから復帰</h2><button data-close>閉じる</button></header>
+    <section class="panel"><dl id="offline-summary"></dl></section>
+  </dialog>
+  <dialog id="chambers">
+    <header><h2>CHAMBERS</h2><button data-close>閉じる</button></header>
+    <section class="panel">
+      <p id="planned-chamber"></p>
+      <div id="chamber-list"></div>
+      <details><summary>長期記録</summary><dl id="long-stats"></dl><button id="records-export">記録をJSONに書き出す</button></details>
+    </section>
+  </dialog>
+  <dialog id="missions">
+    <header><h2>MISSIONS</h2><button data-close>閉じる</button></header>
+    <section class="panel">
+      <div class="reward-controls"><strong id="mission-gems"></strong><button id="claim-all">一括受取</button></div>
+      <nav id="mission-tabs" class="mini-tabs" aria-label="ミッション分類">
+        <button data-period="daily">DAILY</button><button data-period="weekly">WEEKLY</button><button data-period="milestones">MILESTONES</button>
+      </nav>
+      <nav id="milestone-groups" class="mini-tabs" hidden aria-label="恒久ミッション分類"></nav>
+      <p id="mission-window"></p><div id="mission-list"></div>
+      <section id="mission-backlog" hidden><h3>前の期間の未受取報酬</h3><div id="backlog-list"></div></section>
+    </section>
+  </dialog>
+  <dialog id="opening">
+    <header><h2 id="opening-title">開封結果</h2><button data-close>閉じる</button></header>
+    <section class="panel"><div id="opening-wrap" aria-hidden="true"></div><button id="opening-skip">演出をスキップ</button><ul id="opening-results"></ul></section>
+  </dialog>
+  <dialog id="collections">
+    <header><h2>COLLECTIONS</h2><button data-close>閉じる</button></header>
+    <section class="panel">
+      <div id="equipment"></div>
+      <nav id="card-categories" aria-label="カード分類"><button data-category="COINS">COINS</button><button data-category="PADS">PADS</button><button data-category="MACHINES">MACHINES</button><button data-category="PACKS">PACKS</button><button data-category="ESSENCE">ESSENCE</button></nav>
+      <section id="essence-panel" hidden>
+        <strong id="essence-balance"></strong>
+        <p id="essence-locked">カードを初めて最大Lvにすると、余剰を変換できます。</p>
+        <div id="essence-ready">
+          <h3>余剰を変換</h3>
+          <label>カード <select id="essence-source"></select></label>
+          <label>枚数 <input id="essence-count" type="number" min="1" step="1" value="1"></label>
+          <p id="essence-quote"></p>
+          <div class="test-load"><button id="convert-one">1枚</button><button id="convert-count">指定枚数</button><button id="convert-card">このカードの全余剰</button><button id="convert-all">全カードの余剰</button></div>
+          <h3>カード指定交換</h3>
+          <label>カード <select id="essence-destination"></select></label> <button id="exchange-card">1枚入手</button>
+        </div>
+        <h3>追加装備枠</h3>
+        <div id="essence-slots"></div>
+      </section>
+      <p id="surplus-summary" hidden></p>
+      <div id="card-grid"></div>
+      <section id="pack-panel" hidden>
+        <div class="reward-controls"><strong id="pack-gems"></strong><button id="resume-opening" hidden>前回の開封結果</button></div>
+        <nav id="pack-types" class="mini-tabs" aria-label="パックの種類"></nav>
+        <div id="pack-art"></div><h3 id="pack-title"></h3><p id="pack-spec"></p><p id="pack-gate"></p>
+        <button id="pack-buy">開封</button>
+        <p id="pack-odds-note"></p><ul id="pack-odds"></ul>
+      </section>
+      <section id="card-detail" hidden>
+        <button id="detail-back" type="button">一覧へ</button><h3 id="card-name"></h3><p id="card-description"></p><p id="card-current"></p><p id="card-next"></p>
+        <label id="card-slot-label">装備先 <select id="card-slot"></select></label> <button id="card-equip">装備</button><button id="card-remove">装備解除</button><button id="card-level">レベルアップ</button>
+        <label id="pad-select-label" hidden>特殊能力の設置先 <select id="pad-select"></select></label>
+      </section>
+    </section>
+  </dialog>
+  <dialog id="production">
+    <header><h2>自動操作</h2><button data-close>閉じる</button></header>
+    <section class="panel">
+      <label id="auto-add-row"><input type="checkbox" id="auto-add"> コイン自動購入</label>
+      <label id="auto-merge-row"><input type="checkbox" id="auto-merge"> 自動合成</label>
+      <div id="smart-options">
+        <label>優先順 <select id="auto-priority"><option value="merge">合成</option><option value="add">コイン</option><option value="roi">投資回収</option></select></label>
+        <label>周回の自動購入予算（0で無制限）<input id="auto-budget" inputmode="numeric"></label>
+        <label>最低限残すCash<input id="auto-reserve" inputmode="numeric"></label>
+        <label>コイン目標枚数<input id="auto-target" type="number" min="1" max="100"></label>
+        <output id="auto-spent"></output>
+      </div>
+    </section>
+  </dialog>
+  <dialog id="debug" aria-labelledby="debug-title">
+    <header><h2 id="debug-title">設定</h2><button id="close" type="button">閉じる</button></header>
+    <div class="debug-content">
+      <div class="test-load">
+        <button id="save-export">セーブを書き出す</button><button id="save-import">読み込む</button>
+        <input hidden id="save-file" type="file" accept=".json,application/json">
+        <button id="erase">全データリセット</button>
+      </div>
+      <p id="saved"></p>
+      <p id="pwa-status" role="status" hidden></p>
+      <label class="mode-switch">描画 <select id="power"><option value="normal">Normal</option><option value="low">Low Power</option><option value="off">Render Off</option></select></label>
+      <label class="mode-switch"><input id="wake" type="checkbox"> 画面消灯防止</label>
+      <p id="wake-status"></p>
+      <fieldset id="offline-settings" hidden><legend>オフライン自動化</legend>
+        <label id="offline-add-label"><input id="offline-add" type="checkbox"> 有料コイン購入を許可</label>
+        <label id="offline-merge-label"><input id="offline-merge" type="checkbox"> 有料合成を許可</label>
+        <p>AUTOで有効な操作に適用します。</p>
+      </fieldset>
+      <div id="offline-test-tools" class="dev-only" hidden>
+        <label>不在時間 <input id="test-hours" type="number" value="24" min="0.0166667" max="720">時間</label>
+        <label>段階 <input id="test-offline-stage" type="number" value="6" min="0" max="6"></label>
+        <button id="preview-offline">復帰を試算</button>
+        <output id="offline-preview-time"></output>
+      </div>
+      <label class="mode-switch"><input id="haptics" type="checkbox"> 触覚フィードバック</label>
+      <label class="mode-switch"><input id="scientific" type="checkbox" checked> 科学的記数法</label>
+      <div id="dev-tools" class="dev-only">
+      <h3>開発用ツール</h3>
+      <label class="mode-switch"><input id="testing" type="checkbox"> 検証モード（変更は保存されません）</label>
+      <div class="test-load">
+        <span>コイン枚数</span>
+        <div id="load-buttons"></div>
+      </div>
+      <div class="test-load">
+        <span>筐体外への流出</span>
+        <button type="button" id="test-return" disabled>1枚を再投入</button>
+      </div>
+      
+      <div class="test-load">
+        <button type="button" id="export-economy">経済計測をJSON出力</button>
+        <button type="button" id="reset-run" disabled>周回リセット</button>
+      </div>
+      <div class="test-load" id="debug-chamber-tools" hidden>
+        <select id="debug-chamber" aria-label="検証筐体"></select><button id="test-chamber">検証筐体へ切替</button>
+        <label>Tier <input id="test-tier" type="number" min="1" max="10000" value="50"></label><button id="test-tier-apply">到達を試す</button>
+        <button id="test-legendary">Legendary条件を試す</button>
+      </div>
+      <details id="effects-editor" hidden><summary>恒久効果の検証</summary>
+        <p>開始時の効果は次の周回から適用されます。</p>
+        <form id="modifiers"></form>
+        <label>スキル構成（ID=レベル、空白で区切る）<input id="skill-sandbox" placeholder="R00=1 P01=1"></label>
+        <button id="apply-sandbox">この画面で試す</button>
+        <button id="clear-sandbox">通常構成に戻す</button>
+      </details>
+      <details id="card-sandbox" hidden><summary>カードの検証</summary>
+        <button id="start-card-test">全カードで試す</button>
+        <div id="test-card-tools" hidden>
+          <p>検証中の変更は保存されません。</p>
+          <select id="card-test-select" aria-label="検証カード"></select>
+          <label>Lv <input id="test-card-level" type="number" value="1" min="1" max="10"></label>
+          <button id="test-card-grant">重複を1枚付与</button>
+          <label>枠 <select id="test-card-slot"><option value="0">1</option><option value="1">2</option></select></label>
+          <label>CE <input id="test-essence-value" type="number" value="600" min="0"></label><button id="test-essence-set">残高設定</button>
+          <button id="test-slot-open">全追加枠を解放</button>
+          <button id="test-card-equip">装備・Lv更新</button>
+          <label>待機秒 <input id="test-card-delay" type="number" value="0" min="0"></label>
+          <button id="test-card-trigger">発動・タイマー設定</button>
+          <button id="end-card-test">通常構成に戻す</button>
+          <p id="card-test-stats"></p>
+        </div>
+      </details>
+      <p id="economy-summary"></p>
+      <h3>計測</h3>
+      <div id="render-mode" class="render-mode"></div>
+      <table>
+        <thead><tr><th scope="col">項目</th><th scope="col">直近1秒</th><th scope="col">10秒平均</th><th scope="col">累計</th></tr></thead>
+        <tbody id="metrics"></tbody>
+      </table>
+      <div id="fan-split"></div>
+      <h3>物理パラメータ</h3>
+      <div class="setting"><label for="pair-mode">コイン間衝突</label><select id="pair-mode"><option value="selective">選択的</option><option value="normal">通常</option><option value="off">なし</option></select></div>
+      <div id="parameters"></div>
+      <button type="button" id="restore" class="restore">物理パラメータを初期値に戻す</button>
+      </div>
+    </div>
+  </dialog>
+  <script type="module">
+    import('./js/main.js').catch(error => {
+      document.getElementById('boot-error').hidden = false;
+      console.error(error);
+    });
+  </script>
+</body>
+</html>
