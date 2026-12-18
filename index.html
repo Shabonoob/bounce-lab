@@ -215,6 +215,11 @@
         <button id="preview-offline">復帰を試算</button>
         <output id="offline-preview-time"></output>
       </div>
+      <label class="mode-switch"><input id="sound-enabled" type="checkbox" checked> 効果音</label>
+      <label class="mode-switch" for="sound-volume">音量
+        <input id="sound-volume" type="range" min="0" max="100" value="20" step="1">
+        <output id="sound-level" for="sound-volume">20%</output>
+      </label>
       <label class="mode-switch"><input id="haptics" type="checkbox"> 触覚フィードバック</label>
       <label class="mode-switch"><input id="scientific" type="checkbox" checked> 科学的記数法</label>
       <div id="dev-tools" class="dev-only">

@@ -26,6 +26,7 @@ const haptics = {
 let view, input, session, lastEffect=0;
 const profile = await loadProfile(event => {
   if (['coinPurchase','mergePurchase','mergeCompleted','tierReached','padPurchase','runReset','specialCoinSpawned','specialCoinExpired','freeMergePerformed','freeCoinGenerated','coinTierPromoted'].includes(event.kind)) session?.schedule();
+  if (session && !game.offlineContext) session.sound.play(event);
   if (view) {
     const mode=profile.settings.power;
     if (mode==='normal' || mode==='low' && (event.kind!=='pad' || game.normalCount<=15 || performance.now()-lastEffect>=90)) {

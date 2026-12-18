@@ -19,7 +19,7 @@ function cohort(game) {
   return counts;
 }
 function signature(game,counts=cohort(game)) {
-  return JSON.stringify([3,game.key,game.slots,Array.from(counts).sort((a,b)=>a[0]-b[0]),game.reward(1).toString()]);
+  return JSON.stringify([4,game.key,game.slots,Array.from(counts).sort((a,b)=>a[0]-b[0]),game.reward(1).toString()]);
 }
 export function sampleOnline(game,previousSecond) {
   if (game.testing || game.debugCards || game.debugSkills || Math.floor(game.elapsed)<=previousSecond) return;

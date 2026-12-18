@@ -1,6 +1,7 @@
 import { recoverOffline, touchOnline, minimumAbsence } from './offline.js';
 import { offlineOptions } from './transcendence.js';
 import { celebrate } from './interface.js';
+import { bindSound } from './sound.js';
 import { bindPower } from './power.js';
 import { bindChambers } from './chamber-ui.js';
 import { nextChamber, startingChamber, syncMilestones } from './milestones.js';
@@ -95,6 +96,7 @@ export function bindProfile(profile,input,view) {
     pending = true;
     queueMicrotask(()=>{ pending = false; save(); });
   }
+  const sound=bindSound(settings,schedule);
   async function commitEconomy(change) {
     if (busy || !store || profile.blocked || game.testing || game.debugSkills || game.debugCards) return false;
     busy=true;
@@ -120,6 +122,8 @@ export function bindProfile(profile,input,view) {
       restore(text);
       await store.write(text,'replace');
       if(confirming){
+        // A successful transition reloads this page. Let its short cue finish first.
+        if (sound.play({kind:'ascension'})) await new Promise(resolve=>setTimeout(resolve,420));
         try{ sessionStorage.setItem('bounce-lab.arrival',JSON.stringify({run:JSON.parse(text).runId,prior:game.permanent.chambers,points:$('award').textContent})); }catch{}
       }
       location.reload();
@@ -280,7 +284,7 @@ export function bindProfile(profile,input,view) {
     const url = URL.createObjectURL(new Blob([capture()],{type:'application/json'}));
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'bounce-lab-save-v1.0-RC3.json';
+    link.download = 'bounce-lab-save-v1.0-RC4.json';
     link.click();
     setTimeout(()=>URL.revokeObjectURL(url),1000);
   };
@@ -457,5 +461,5 @@ export function bindProfile(profile,input,view) {
       }
     }
   }catch{} 
-  return {refresh,schedule,resumeIfAbsent,paused:()=>busy || !!confirming || !!profile.offlineBlocked || document.hidden};
+  return {refresh,sound,schedule,resumeIfAbsent,paused:()=>busy || !!confirming || !!profile.offlineBlocked || document.hidden};
 }

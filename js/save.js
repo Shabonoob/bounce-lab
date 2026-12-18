@@ -10,7 +10,7 @@ import { Game } from './game.js';
 import { byId, combinedEffects } from './skills.js';
 import { unitModifiers } from './economy.js';
 
-export const preferences = {scientific:true,haptics:true,render:'auto',power:'normal',wake:false,offlineAdd:true,offlineMerge:true};
+export const preferences = {scientific:true,haptics:true,sound:true,volume:20,render:'auto',power:'normal',wake:false,offlineAdd:true,offlineMerge:true};
 const fields = ['elapsed','highest','minimum','purchases','merges','addInBand','paidMergesInBand',
   'padSets','firstTierAt','revenueByTier','history','coinCounts','minimumChanges'];
 const counters = ['purchases','merges','addInBand','paidMergesInBand'];
@@ -121,6 +121,8 @@ export function migrate(data) {
     for (const coin of r.coins) if (coin.type==='special') coin.cardSlot=0;
   }
   check(data.format==='bounce-lab' && data.schema===11);
+  data.settings.sound ??= preferences.sound;
+  data.settings.volume ??= preferences.volume;
   const params = data.run.params;
   if (data.physicsRevision === undefined && params?.pairMode === 'selective') {
     // Upgrade legacy presets while retaining deliberately tuned values.
@@ -217,6 +219,7 @@ export function restore(text,emit=()=>{},{deferMissions=false}={}) {
       typeof row.seen==='boolean' && [10,25,50,100].includes(row.efficiency));
     for (const key of ['baseline','earned','spent']) amount(row[key]);
   }
+  check(typeof settings.sound==='boolean' && integer(settings.volume) && settings.volume<=100);
   check(typeof settings.scientific==='boolean' && typeof settings.haptics==='boolean' && settings.render==='auto');
   check(['skillPoints','spent','earned','gems','ascensions','highest','padHits','purchases','merges'].every(k=>integer(a[k])));
   check(a.earned===a.skillPoints+a.spent && finite(a.seconds) && a.highest>=r.highest);
@@ -366,6 +369,11 @@ export function restore(text,emit=()=>{},{deferMissions=false}={}) {
     if (c.state==='queued') check(finite(c.readyAt));
     if (['waiting','belt'].includes(c.state)) check(finite(c.startAt));
     check(Array.isArray(c.contacts) && c.contacts.every(id=>game.slots.includes(id)));
+    c.pairDelay ??= 0;
+    c.passing ??= null;
+    check(finite(c.pairDelay) && c.pairDelay<=1);
+    check(c.passing===null || (Array.isArray(c.passing) && c.passing.length<=economy.coinLimit+1 &&
+      unique(c.passing) && c.passing.every(id=>integer(id) && id>0 && id<r.nextId && id!==c.id)));
     c.contacts = new Set(c.contacts);
     c.lastHit ??= -Infinity;
     if (c.pose) {

@@ -375,7 +375,7 @@ export class View {
       ctx.textAlign = 'center';
       ctx.font = '900 '+(effect.merge && !effect.burst ? 19 : 14)+'px Arial, sans-serif';
       if(!effect.caption || effect.scientific!==this.scientific){
-        effect.caption=effect.tag ?? (effect.merge?'TIER '+effect.tier:(effect.individual?'T'+effect.tier+'  ':'')+'+'+formatMoney(effect.amount,this.scientific));
+        effect.caption=effect.tag ?? (effect.merge?'TIER '+effect.tier:formatMoney(effect.amount,this.scientific));
         effect.half=ctx.measureText(effect.caption).width/2+4;
         effect.scientific=this.scientific;
       }

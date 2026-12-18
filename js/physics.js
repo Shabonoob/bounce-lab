@@ -1,4 +1,4 @@
-import { defaults, inlet, width, height } from './config.js';
+import { pairGraceSeconds, defaults, inlet, width, height } from './config.js';
 import { padSections } from './pad-geometry.js';
 
 const dot = (x,y,nx,ny) => x * nx + y * ny;
@@ -23,6 +23,7 @@ function inside(x, y, outline) {
 export class Physics {
   constructor(cabinet, emit = () => {}, random = Math.random) {
     this.params = { ...defaults };
+    this.pairGrace=pairGraceSeconds;
     this.emit = emit;
     this.random = random;
     this.coins = [];
@@ -70,7 +71,7 @@ export class Physics {
   }
 
   spawn(tier = 1, type = 'normal', pose = null) {
-    const coin = {id:this.nextId++, tier, type, born:this.time, lastHit:-Infinity, contacts:new Set()};
+    const coin = {id:this.nextId++, tier, type, born:this.time, lastHit:-Infinity, pairDelay:0, passing:null, contacts:new Set()};
     this.coins.push(coin);
     if (pose) {
       Object.assign(coin,pose,{state:'active',prevX:pose.x,prevY:pose.y,low:0,outside:0});
@@ -90,6 +91,8 @@ export class Physics {
     coin.low = 0;
     coin.outside = 0;
     coin.contacts.clear();
+    coin.pairDelay=0;
+    coin.passing=null;
     coin.prevX = coin.x;
     coin.prevY = coin.y;
   }
@@ -125,6 +128,10 @@ export class Physics {
       coin.prevY = coin.y;
     }
     for (let n = 0; n < substeps; n++) {
+      // Advance on the simulation clock, including fractional physics steps.
+      for (const coin of this.coins) {
+        if (coin.pairDelay>0 || coin.passing) this.updatePassing(coin,h);
+      }
       for (const coin of this.coins) {
         if (coin.state === 'active') this.advance(coin,h);
         else if (coin.state === 'belt' || coin.state === 'waiting')
@@ -280,6 +287,10 @@ export class Physics {
     const p = this.params;
     const isFan = surface.kind === 'fan';
     const isPad = surface.kind === 'pad';
+    if (isPad) {
+      coin.pairDelay=this.pairGrace;
+      coin.passing=null;
+    }
     const tangent = dot(coin.vx,coin.vy,-ny,nx)*(1-p.friction);
     const floor = ny < -0.42 ? p.bounce*(-ny) : 0;
     const normal = Math.max(floor,-incoming*(isPad ? p.pad : p.wall),isFan ? p.fan*0.78 : 0);
@@ -318,18 +329,37 @@ export class Physics {
       coin.y = inlet.gateY + 0.01;
   }
 
+  updatePassing(coin,h) {
+    if (coin.pairDelay>0) {
+      coin.pairDelay-=h;
+      if (coin.pairDelay>1e-9) return;
+      coin.pairDelay=0;
+    }
+    // Pairs already intersecting at expiry finish passing through. They
+    // become solid again on separation, with no sudden positional push.
+    const diameter=2*this.params.pairRadius;
+    let kept=null;
+    for (const other of this.coins) {
+      if (other===coin || other.state!=='active' || !other.entered ||
+          (coin.passing && !coin.passing.includes(other.id))) continue;
+      const dx=other.x-coin.x,dy=other.y-coin.y;
+      if (dx*dx+dy*dy < diameter*diameter) (kept??=[]).push(other.id);
+    }
+    coin.passing=kept;
+  }
+
   collideCoins() {
     const p = this.params, diameter = 2*p.pairRadius;
     for (let i = 0; i < this.coins.length; i++) {
       const a = this.coins[i];
-      if (a.state !== 'active' || !a.entered) continue;
+      if (a.state !== 'active' || !a.entered || a.pairDelay>0) continue;
       for (let j = i+1; j < this.coins.length; j++) {
         const b = this.coins[j];
-        if (b.state !== 'active' || !b.entered) continue;
+        if (b.state !== 'active' || !b.entered || b.pairDelay>0) continue;
         const dx = b.x-a.x, dy = b.y-a.y;
         if (Math.abs(dx) >= diameter || Math.abs(dy) >= diameter) continue;
         const square = dx*dx+dy*dy;
-        if (square >= diameter*diameter) continue;
+        if (square >= diameter*diameter || a.passing?.includes(b.id) || b.passing?.includes(a.id)) continue;
         const distance = Math.sqrt(square);
         const angle = (i+j)*tau/13;
         const nx = distance > 0.0001 ? dx/distance : Math.cos(angle);

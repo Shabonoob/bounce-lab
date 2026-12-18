@@ -2,6 +2,8 @@ export const width = 400;
 export const height = 458;
 export const inlet = { x: 184, y: 42, start: 52, speed: 180, pitch: 22, gateY: 122, left: 171, right: 229 };
 
+export const pairGraceSeconds = 0.4;
+
 export const defaults = {
   gravity: 565,
   wall: 0.84,
