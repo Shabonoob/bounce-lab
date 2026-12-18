@@ -1,40 +1,73 @@
 import { cabinets } from './config.js';
+import { hitSamples, soloHits, sampleCounts, branches } from './hit-samples.js';
 
-export const rates={heart:[0.402,0.754,0.837,0.864,0.907],flat:[0.400,0.496,0.613,0.603,0.639],
-  hourglass:[0.661,0.792,0.941,0.957,0.975,0.986,0.997],
-  drift:[0.392,0.444,0.471,0.587,0.615],prism:[0.343,0.373,0.433,0.489,0.517]};
-export const layouts={
-  flat:[0.195,0.163,0.170,0.159],heart:[0.424,0.390,0.367,0.360],
-  hourglass:[0.172,0.142,0.138,0.143,0.136,0.143],
-  drift:[0.091,0.085,0.079,0.073],prism:[0.074,0.066,0.062,0.058]
-};
+const sum = values => values.reduce((total,value) => total+value,0);
+const mix = (start,end,weight) => start+(end-start)*weight;
 
-/* Application-side fit to three real-physics seeds at 1, 10, 50 and 100 coins.
-   Weights are ordered by the cabinet's authored slot IDs, excluding its starter pad. */
-const measured={
-  flat:{rates:[.390,.813,.767],light:[.150,.159,.020,.027],dense:[.041,.046,.001,.002]},
-  heart:{rates:[.390,1.102,1.082],light:[.364,.105,.043,.025],dense:[.416,.026,.003,.004]},
-  hourglass:{rates:[.545,1.017,.920],light:[.139,.130,.014,.018,.005,.008],dense:[.049,.050,.009,.004,.002,.002]},
-  drift:{rates:[.336,.914,.886],light:[.081,.047,.187,.041],dense:[.010,.020,.040,.002]},
-  prism:{rates:[.282,.784,.798],light:[.043,.134,.144,.051],dense:[.009,.066,.071,.004]}
-};
-const mix=(a,b,f)=>a+(b-a)*f;
-export function estimateHits(key,installed,count) {
-  const model=measured[key];
-  const padCount=installed.length-1, last=rates[key].length-1;
-  const density=Math.min(1,Math.max(0,(count-10)/40));
-  const saturated=Math.min(1,Math.max(0,(count-50)/50));
-  const single=Math.max(0,1-(count-1)/9);
-  const standard=rates[key][padCount];
-  const full=rates[key][last];
-  const correction=mix(full,model.rates[1],density)+(model.rates[2]-model.rates[1])*saturated-full;
-  const perCoin=standard+correction*(.65+.35*padCount/last)+(model.rates[0]-rates[key][0])*single;
-  const shares=new Map();
-  for (const id of installed.slice(1)) {
-    const index=cabinets[key].slots.findIndex(pad=>pad.id===id)-1;
-    if (index<0) continue;
-    const light=index===0 ? layouts[key][padCount-1] : model.light[index];
-    shares.set(id,mix(light,model.dense[index],density));
-  }
-  return {perCoin,shares};
+function interpolate(rows, count, type) {
+  const top = sampleCounts.findIndex(n=>n>=count);
+  if (top<=0) return rows[top===0?0:rows.length-1][type];
+  const fraction = (count-sampleCounts[top-1])/(sampleCounts[top]-sampleCounts[top-1]);
+  return rows[top-1][type].map((value,index)=>mix(value,rows[top][type][index],fraction));
 }
+
+function installedRates(key, installed, normalCount, specialCount, type) {
+  const ids = cabinets[key].slots.map(slot=>slot.id);
+  const chosen = new Set(installed);
+  const row = hitSamples[key][chosen.size-1];
+  const full = hitSamples[key].at(-1);
+  // The density samples included two special coins. Use the solo measurement
+  // for a quiet board and interpolate towards the three-body endpoint.
+  const bodies = normalCount+specialCount;
+  const matched = Math.max(1,bodies-2);
+  const atDensity = (samples,index) => {
+    const native = interpolate(samples,matched,'normal');
+    if (bodies<3 && type==='normal') {
+      return native.map((rate,i)=>mix(soloHits[key][index][i],rate,(bodies-1)/2));
+    }
+    if (type==='normal') return native;
+    const special = interpolate(samples,matched,'special');
+    return special.map((rate,i)=>mix(native[i],rate,0.35));
+  };
+
+  const prefix = atDensity(row,chosen.size-1);
+  if (ids.slice(0,chosen.size).every(id=>chosen.has(id))) return prefix;
+
+  // Cover each first wall choice and both first diamond choices directly.
+  // Rates here pool both coin types at the actual number of bodies.
+  const branch=branches[[key,...ids.filter(id=>chosen.has(id))].join('/')];
+  if (branch) {
+    if (bodies<=3) return branch[0].map((v,i)=>mix(v,branch[1][i],(bodies-1)/2));
+    const hi=sampleCounts.findIndex(n=>n>=matched);
+    if (hi<0) return branch.at(-1);
+    const weight=(matched-sampleCounts[hi-1])/(sampleCounts[hi]-sampleCounts[hi-1]);
+    return branch[hi].map((v,i)=>mix(v,branch[hi+1][i],weight));
+  }
+
+  // For other legal installation orders, infer the omitted wall rates
+  // from full-board measurements and scale them by the shared wall rates.
+  const complete = atDensity(full,ids.length-1);
+  const prefixWalls = sum(complete.slice(1,chosen.size));
+  const scale = prefixWalls>0 ? sum(prefix.slice(1))/prefixWalls : 1;
+  return ids.map((id,i)=>i===0 ? prefix[0] : chosen.has(id) ? complete[i]*scale : 0);
+}
+
+export function estimateHits(key, installed, count, specials = 0) {
+  const ids = cabinets[key].slots.map(slot=>slot.id);
+  const normal = installedRates(key,installed,Math.max(1,count),specials,'normal');
+  const special = specials ? installedRates(key,installed,Math.max(1,count),specials,'special') : normal;
+  const perCoin = sum(normal), specialPerCoin = sum(special);
+  function shares(values,total) {
+    return new Map(ids.slice(1).filter(id=>installed.includes(id))
+      .map(id=>[id,total ? values[ids.indexOf(id)]/total : 0]));
+  }
+  return {perCoin,shares:shares(normal,perCoin),specialPerCoin,specialShares:shares(special,specialPerCoin)};
+}
+
+// Reference rates for the existing development simulators, at ten normal coins.
+export const rates = Object.fromEntries(Object.entries(cabinets).map(([key,cabinet])=>[
+  key,cabinet.slots.map((_,i)=>estimateHits(key,cabinet.slots.slice(0,i+1).map(s=>s.id),10).perCoin)
+]));
+export const layouts = Object.fromEntries(Object.entries(cabinets).map(([key,cabinet])=>[
+  key,cabinet.slots.slice(1).map((_,i)=>estimateHits(key,cabinet.slots.slice(0,i+2).map(s=>s.id),10).shares.get(cabinet.slots[1].id))
+]));

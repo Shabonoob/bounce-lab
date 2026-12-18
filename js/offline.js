@@ -19,7 +19,7 @@ function cohort(game) {
   return counts;
 }
 function signature(game,counts=cohort(game)) {
-  return JSON.stringify([game.key,game.slots,Array.from(counts).sort((a,b)=>a[0]-b[0]),game.reward(1).toString()]);
+  return JSON.stringify([3,game.key,game.slots,Array.from(counts).sort((a,b)=>a[0]-b[0]),game.reward(1).toString()]);
 }
 export function sampleOnline(game,previousSecond) {
   if (game.testing || game.debugCards || game.debugSkills || Math.floor(game.elapsed)<=previousSecond) return;
@@ -40,7 +40,7 @@ function modeledRate(counts,perCoin,game) {
 }
 export function incomeBaseline(game) {
   const counts=cohort(game);
-  const predicted=modeledRate(counts,estimateHits(game.key,game.slots,game.normalCount).perCoin,game);
+  const predicted=modeledRate(counts,estimateHits(game.key,game.slots,game.normalCount,game.cardEngine.specials.length).perCoin,game);
   const state=game.offline;
   if (state.sampleKey!==signature(game,counts) || state.sample.length<20) return predicted;
   return state.sample.reduce((sum,value)=>sum.add(value),zero).div(state.sample.length);
@@ -113,8 +113,10 @@ function project(game,opts,seconds,base,start,settings) {
       makeAvailable();
       const populations=cohort(game);
       const count=game.normalCount;
-      if (!hitModels.has(count)) hitModels.set(count,estimateHits(game.key,installed,count));
-      const {perCoin,shares}=hitModels.get(count);
+      const specialCount = deck.specials.length;
+      const modelKey = count + ':' + specialCount;
+      if (!hitModels.has(modelKey)) hitModels.set(modelKey,estimateHits(game.key,installed,count,specialCount));
+      const {perCoin,shares,specialPerCoin,specialShares}=hitModels.get(modelKey);
       const allHits=perCoin*span;
       const same=populations.size===initial.size && [...populations].every(([tier,n])=>initial.get(tier)===n);
       let gain=(same ? base : modeledRate(populations,perCoin,game)).mul(span);
@@ -134,13 +136,13 @@ function project(game,opts,seconds,base,start,settings) {
         }
       }
       if (opts.coin) for (const coin of deck.specials) {
-        const credit=(fractions.get(coin.id) ?? 0)+allHits;
+        const credit=(fractions.get(coin.id) ?? 0)+specialPerCoin*span;
         const count=Math.floor(credit);
         fractions.set(coin.id,credit-count);
         for (let k=0;k<count;k++) {
           let roll=random(), target=starter;
           // No pad effect is applied when the PAD ability is still locked.
-          if (opts.pad) for (const [pad,share] of shares) {
+          if (opts.pad) for (const [pad,share] of specialShares) {
             if ((roll-=share)<0) {target=pad;break;}
           }
           const applied=deck.padCard(target);

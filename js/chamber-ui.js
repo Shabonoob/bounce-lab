@@ -83,8 +83,6 @@ export function bindChambers(game,view,input,commit) {
     setTimeout(()=>URL.revokeObjectURL(url),1000);
   };
   return ()=>{
-    const label=cabinets[game.key].label;
-    if($('current-chamber').textContent!==label)$('current-chamber').textContent=label;
     $('debug-chamber-tools').hidden=!game.testing;
     $('records-export').disabled=game.testing;
   };

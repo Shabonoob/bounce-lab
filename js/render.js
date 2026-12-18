@@ -1,3 +1,4 @@
+import { padAnchor } from './pad-geometry.js';
 import { cards } from './cards.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { economy, height, inlet, width } from './config.js';
@@ -192,7 +193,8 @@ export class View {
         pose.vy = -6;
       }
       const merge = event.kind === 'mergeFinish';
-      if(!merge && event.id!==undefined){
+      const individual = !merge && this.game.normalCount <= 15 && event.coin.type === 'normal';
+      if(!merge && !individual && event.id!==undefined){
         // Same-pad contacts share a label for part of its lifetime. Only
         // immutable display amounts are added here, never the wallet.
         const recent=this.effects.find(f=>f.pad===event.id && f.age<.34);
@@ -202,8 +204,8 @@ export class View {
           return;
         }
       }
-      const color=merge?tierColor(event.coin.tier):event.coin.tier>=4?'#ffe688':'#83ffcf';
-      this.push({x:event.x,y:event.y,pad:event.id,color,merge,tier:event.coin.tier,amount:event.amount});
+      const color=merge||individual?tierColor(event.coin.tier):event.coin.tier>=4?'#ffe688':'#83ffcf';
+      this.push({x:event.x,y:event.y,pad:event.id,color,merge,individual,coin:individual?event.coin:null,tier:event.coin.tier,amount:event.amount});
     }
   }
 
@@ -265,7 +267,7 @@ export class View {
     for (const fan of game.cabinet.fans) drawFanBlades(ctx,fan,time,colors.light);
     for (const slot of game.cabinet.slots) {
       const flash = Math.max(0,1-(time-(this.flashes.get(slot.id) ?? -10))/0.20);
-      if (flash) drawPad(ctx,slot,true,colors.pad,flash);
+      if (flash) drawPad(ctx,game.cabinet,slot,true,colors.pad,flash);
     }
     if (this.coins3D && this.mode.startsWith('Three')) {
       this.coins3D.draw(game.coins,this.poses,size,alpha);
@@ -310,10 +312,11 @@ export class View {
       ctx.shadowColor=cardColor(padCard);
       ctx.shadowBlur=this.low?0:8;
       const flash=Math.max(0,1-(time-(this.flashes.get(target.id)??-10))/.2);
-      drawPad(ctx,target,true,cardColor(padCard),flash);
-      disc(ctx,target.x,target.y,8,'#201647',cardColor(padCard),1.5);
+      drawPad(ctx,game.cabinet,target,true,cardColor(padCard),flash);
+      const anchor=padAnchor(game.cabinet,target);
+      disc(ctx,anchor.x,anchor.y,8,'#201647',cardColor(padCard),1.5);
       ctx.fillStyle='#fff';ctx.font='bold 11px Arial';ctx.textAlign='center';
-      ctx.fillText(cardSymbols[padCard.id],target.x,target.y+4);
+      ctx.fillText(cardSymbols[padCard.id],anchor.x,anchor.y+4);
       ctx.restore();
     }
     for (const [index,machine] of game.cardEngine.all('MACHINES').entries()) {
@@ -372,9 +375,12 @@ export class View {
       ctx.textAlign = 'center';
       ctx.font = '900 '+(effect.merge && !effect.burst ? 19 : 14)+'px Arial, sans-serif';
       if(!effect.caption || effect.scientific!==this.scientific){
-        effect.caption=effect.tag ?? (effect.merge?'TIER '+effect.tier:'+'+formatMoney(effect.amount,this.scientific));
+        effect.caption=effect.tag ?? (effect.merge?'TIER '+effect.tier:(effect.individual?'T'+effect.tier+'  ':'')+'+'+formatMoney(effect.amount,this.scientific));
         effect.half=ctx.measureText(effect.caption).width/2+4;
         effect.scientific=this.scientific;
+      }
+      if (effect.coin?.state === 'active' && t < .29) {
+        disc(ctx,effect.coin.x,effect.coin.y,this.game.physics.params.coinSize+4,null,effect.color,1.35);
       }
       const {half,caption}=effect;
       const x=Math.max(half+10,Math.min(width-half-10,effect.x));

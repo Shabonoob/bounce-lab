@@ -1,3 +1,4 @@
+import { padAnchor } from './pad-geometry.js';
 import { cabinets, defaults, economy, height, width } from './config.js';
 
 import { formatMoney } from './money.js';
@@ -68,8 +69,9 @@ export class Input {
       button.className = 'slot-button';
       button.type = 'button';
       button.textContent = '+';
-      button.style.left = (slot.x/width*100)+'%';
-      button.style.top = (slot.y/height*100)+'%';
+      const anchor=padAnchor(this.game.cabinet,slot);
+      button.style.left = (anchor.x/width*100)+'%';
+      button.style.top = (anchor.y/height*100)+'%';
       if (slot.side) {
         button.style.left = 'calc(50% + '+(slot.side*34)+'px)';
         button.style.top = ((slot.y+14)/height*100)+'%';

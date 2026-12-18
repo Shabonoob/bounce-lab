@@ -28,7 +28,7 @@ const profile = await loadProfile(event => {
   if (['coinPurchase','mergePurchase','mergeCompleted','tierReached','padPurchase','runReset','specialCoinSpawned','specialCoinExpired','freeMergePerformed','freeCoinGenerated','coinTierPromoted'].includes(event.kind)) session?.schedule();
   if (view) {
     const mode=profile.settings.power;
-    if (mode==='normal' || mode==='low' && (event.kind!=='pad' || performance.now()-lastEffect>=90)) {
+    if (mode==='normal' || mode==='low' && (event.kind!=='pad' || game.normalCount<=15 || performance.now()-lastEffect>=90)) {
       view.event(event);
       if (event.kind==='pad') lastEffect=performance.now();
     }

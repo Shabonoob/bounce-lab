@@ -61,10 +61,6 @@ h1 svg {width:100%;display:block}
 .stage {position:absolute;min-width:0;min-height:0;pointer-events:none}
 .stage>canvas,#three,#three canvas,#slots {position:absolute;inset:0;width:100%;height:100%;display:block}
 #slots button {pointer-events:auto}
-#serial {position:absolute;top:7%;left:62%;max-width:36%;display:flex;align-items:center;gap:6px;font-size:clamp(10px,2.85vw,14px);border-radius:20px;background:#0c1439e8;border:1px solid #879ff765;padding:4px 9px;white-space:nowrap;line-height:1.25}
-#model {font:900 11px var(--head);color:var(--light);letter-spacing:.01em}
-#mode-label {color:var(--pink);font-weight:bold}
-#mode-label:not([hidden])+#model {display:none}
 .status {gap:3px;border-radius:14px;background:#0d1434ef;border:1px solid #3c4982;min-height:40px;padding:5px 0;box-shadow:0 3px #050a24}
 .status span {justify-content:center;gap:5px;flex:auto;color:#c1ccef;font-size:12px;line-height:1.2}
 .status span+span {border-left:1px solid #424a76}
@@ -142,8 +138,6 @@ html[data-power=off] #stage #render-paused[hidden] {display:grid!important;place
 @media(max-width:360px) {
   .masthead {gap:6px}
   #ascend {padding:0 7px;font-size:10px}
-  #serial {padding:4px 5px;gap:3px}
-  #model {font-size:9px}
   .status span {gap:3px;font-size:11px}
   .status b {font-size:12px}
   .action strong {font-size:12px}
@@ -157,7 +151,6 @@ html[data-power=off] #stage #render-paused[hidden] {display:grid!important;place
   .rose {top:18%;right:-5%;width:119px}
   .cyan {left:-5%;top:41%}
   .comet {left:64%;top:25%}
-  #serial {top:15.8%;left:63%}
 }
 @media(max-width:360px){#ascend{font-size:10px}}
 .bank,.rates,.action {container-type:inline-size}
@@ -461,7 +454,6 @@ body {overflow-x:clip}
   #production-tools button {min-height:38px}
   .status {padding-block:3px}
   #card-hud span {padding-block:3px}
-  #serial {top:12%;font-size:10px}
   .sections button {min-height:51px;gap:4px}
   .sections .ico {width:22px;height:22px}
   .sections button:nth-child(3) .ico {width:33px;height:28px;margin-top:-6px}
@@ -472,14 +464,12 @@ body {overflow-x:clip}
   .rates>div {gap:3px}
   #card-categories {padding:2px;gap:1px}
   #card-categories button {font-size:9px}
-  #serial {font-size:9px;padding:3px 4px}
   .status .ico {width:16px}
   #card-grid {gap:8px}
   .card-tile strong {font-size:12px}
 }
-@media(max-width:549px) {#serial {max-width:max-content}}
-@media(min-width:600px) and (max-height:680px) {#serial {top:6%;padding:3px 6px}}
 
 html:not([data-dev="true"]) .dev-only {display:none!important}
+#mode-label {position:absolute;top:7%;right:7%;color:var(--pink);font-weight:bold}
 #pwa-status {color:var(--soft);font-size:12px}
 

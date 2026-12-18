@@ -11,10 +11,10 @@ export const defaults = {
   maxSpeed: 860,
   friction: 0.022,
   jitter: 0.042,
-  pairSpeed: 215,
-  pairAngle: 0.56,
+  pairSpeed: 345,
+  pairAngle: 0.84,
   radius: 10,
-  pairRadius: 8.5,
+  pairRadius: 7,
   coinSize: 6.5,
   spin: 1,
   hz: 120,
@@ -23,16 +23,18 @@ export const defaults = {
 
 export const economy = {
   startingCash: 0,
-  openingPrices: [4,6,8],
+  openingPrices: [6,15,28],
   coinValueFactor: 3,
   tierWindow: 4,
   difficultyStart: 5,
   difficultyFactor: '1.18',
   referenceHits: '0.9',
-  addFactor: 8,
-  addGrowth: '0.08',
-  mergeFactor: 12,
-  mergeGrowth: '0.035',
+  addFactor: 38,
+  matureAddFactor: 8,
+  addGrowth: '0.05',
+  mergeFactor: 36,
+  matureMergeFactor: 12,
+  mergeGrowth: '0.06',
   padPrices: [500, 12000, 250000, 5000000],
   coinLimit: 100,
   minimumPrice: 1,
@@ -53,6 +55,20 @@ function mount(outline, wall, id, label, length, at = 0.5) {
   };
 }
 
+// A single purchase can cover a continuous strip of the original polygon.
+// Only the two outside ends are inset. Interior joints have no dead zone.
+function strip(outline, first, last, id, label, inset) {
+  const parts = [];
+  for (let i=first;i<=last;i++) {
+    const [x,y]=outline[i], [u,v]=outline[i+1];
+    const length=Math.hypot(u-x,v-y);
+    const start=i===first ? inset : 0, end=length-(i===last ? inset : 0);
+    parts.push(mount(outline,i,id,label,end-start,(start+end)/(2*length)));
+  }
+  return {...parts[Math.floor(parts.length/2)],parts};
+}
+
+const extendedPrices = [...economy.padPrices,100000000,2000000000];
 const heart = [[170,122],[145,105],[113,94],[80,97],[54,113],[37,144],[32,180],[38,221],[57,261],[84,301],[160,387],[200,425],[240,387],[316,301],[343,261],[362,221],[368,180],[363,144],[346,113],[320,97],[287,94],[255,105],[230,122]];
 const flat = [[170,122],[78,122],[48,149],[48,366],[68,397],[332,397],[352,366],[352,149],[322,122],[230,122]];
 const diamond = [[200,154],[218,173],[200,192],[182,173]];
@@ -75,12 +91,12 @@ const prism = [[170,122],[115,122],[64,156],[48,228],[85,302],[76,346],[143,404]
 export const cabinets = {
   flat: {
     label: '基本型',
-    padPrices:[350,...economy.padPrices.slice(1)],
+    padPrices:[460,...economy.padPrices.slice(1)],
     outline: flat,
     fans: [fan(75,389,15,0.83,-0.67,0.55),fan(325,389,15,-0.83,-0.67,0.55)],
     obstacles: [],
     slots: [
-      mount(flat,4,'floor','底面中央',105),
+      mount(flat,4,'floor','底面',flat[5][0]-flat[4][0]),
       mount(flat,2,'left-low','左壁下部',68,0.75),
       mount(flat,6,'right-low','右壁下部',68,0.25),
       mount(flat,2,'left-high','左壁上部',68,0.25),
@@ -92,28 +108,30 @@ export const cabinets = {
     launchVX: 56,
     launchSpread: 12,
     outline: heart,
+    padPrices: extendedPrices.slice(0,5),
     fans: [fan(198,400,23,0.68,-0.83,0.36)],
     obstacles: [],
     slots: [
       mount(heart,12,'right','右下の斜面',106),
       mount(heart,9,'left','左下の斜面',106),
-      mount(heart,13,'right-low','右壁下部',43),
-      mount(heart,15,'right-high','右壁上部',37),
-      mount(heart,6,'left-high','左壁上部',37)
+      strip(heart,13,14,'right-low','右壁中段',8),
+      strip(heart,16,19,'right-high','右壁上部',8),
+      strip(heart,2,5,'left-high','左壁上部',8),
+      strip(heart,7,8,'left-low','左壁中段',8)
     ]
   },
   hourglass: {
     label: '砂時計型',
-    padPrices: [...economy.padPrices, 100000000, 2000000000],
+    padPrices: extendedPrices,
     outline: hourglass,
     fans: [fan(69,390,17,0.85,-0.66,0.60),fan(331,390,17,-0.85,-0.66,0.60)],
     obstacles: [diamond],
     slots: [
-      mount(hourglass,6,'floor','底面中央',112),
-      mount(hourglass,4,'left-low','左壁下部',64),
-      mount(hourglass,8,'right-low','右壁下部',64),
-      mount(hourglass,2,'left-high','左壁上部',64),
-      mount(hourglass,10,'right-high','右壁上部',64),
+      mount(hourglass,6,'floor','底面中央',304),
+      mount(hourglass,4,'left-low','左壁下部',110,0.43),
+      mount(hourglass,8,'right-low','右壁下部',110,0.57),
+      mount(hourglass,2,'left-high','左壁上部',128),
+      mount(hourglass,10,'right-high','右壁上部',128),
       diamondPad(2,'diamond-left','中央ブロック左下',-1),
       diamondPad(1,'diamond-right','中央ブロック右下',1)
     ]
@@ -126,23 +144,26 @@ export const cabinets = {
     obstacles:[],
     slots:[
       mount(drift,5,'floor','底面',114),
-      mount(drift,2,'left-high','左の縦壁',74),
-      mount(drift,4,'left-low','左下の斜面',60),
-      mount(drift,7,'right-low','右の縦壁',84),
-      mount(drift,8,'right-high','右上の斜面',60)
+      mount(drift,2,'left-high','左の縦壁',124),
+      mount(drift,3,'left-low','左下の斜面',66),
+      mount(drift,7,'right-low','右の縦壁',124),
+      mount(drift,8,'right-high','右上の斜面',68)
     ]
   },
   prism: {
     label:'多面型',
     outline:prism,
+    padPrices:extendedPrices,
     fans:[fan(124,377,15,0.77,-0.72,0.55),fan(277,377,15,-0.77,-0.72,0.55)],
     obstacles:[],
     slots:[
       mount(prism,6,'floor','底面',96),
       mount(prism,2,'left-high','左上の斜面',59),
-      mount(prism,5,'left-low','左下の斜面',68),
-      mount(prism,7,'right-low','右下の斜面',68),
-      mount(prism,10,'right-high','右上の斜面',59)
+      mount(prism,4,'left-low','左下の斜面',30,0.47),
+      mount(prism,8,'right-low','右下の斜面',30,0.53),
+      mount(prism,10,'right-high','右上の斜面',59),
+      mount(prism,3,'left-mid','左中段の斜面',68),
+      mount(prism,9,'right-mid','右中段の斜面',68)
     ]
   }
 };

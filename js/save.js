@@ -30,7 +30,7 @@ export function snapshot(game,poses,settings,account=game.permanent) {
   const {physics,merge} = game;
   const now = new Date().toISOString();
   return JSON.stringify({
-    schema:11,format:'bounce-lab',savedAt:now,lastActiveAt:new Date(game.offline.activeAt).toISOString(),runId:game.runId,
+    schema:11,physicsRevision:2,format:'bounce-lab',savedAt:now,lastActiveAt:new Date(game.offline.activeAt).toISOString(),runId:game.runId,
     account:{...account,cards:{...account.cards,equipment:Object.fromEntries(Object.keys(account.cards.equipment)
       .map(category=>[category,loadout(account.cards,category)]))}},settings,
     run:{
@@ -121,6 +121,13 @@ export function migrate(data) {
     for (const coin of r.coins) if (coin.type==='special') coin.cardSlot=0;
   }
   check(data.format==='bounce-lab' && data.schema===11);
+  const params = data.run.params;
+  if (data.physicsRevision === undefined && params?.pairMode === 'selective') {
+    // Upgrade legacy presets while retaining deliberately tuned values.
+    for (const [key,old] of Object.entries({pairSpeed:215,pairAngle:0.56,pairRadius:8.5})) {
+      if (params[key] === old) params[key] = defaults[key];
+    }
+  }
   return data;
 }
 

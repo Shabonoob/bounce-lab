@@ -78,7 +78,6 @@ export function bindInterface(game) {
   function refresh(){
     if(game.key!==key){
       key=game.key;
-      $('model').textContent='BL–'+chambers[key].plate;
       document.documentElement.style.setProperty('--light',chambers[key].light);
     }
     const active=game.permanent.features.includes('skillTree');

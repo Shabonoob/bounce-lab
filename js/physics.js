@@ -1,4 +1,5 @@
 import { defaults, inlet, width, height } from './config.js';
+import { padSections } from './pad-geometry.js';
 
 const dot = (x,y,nx,ny) => x * nx + y * ny;
 const tau = Math.PI * 2;
@@ -33,6 +34,11 @@ export class Physics {
   setCabinet(cabinet) {
     this.cabinet = cabinet;
     this.walls = cabinet.outline.slice(1).map((point,index) => segment('wall'+index,cabinet.outline[index],point));
+    const directions=this.walls.map(({x,y,tx,ty})=>({x,y,tx,ty}));
+    for (const [i,wall] of this.walls.entries()) {
+      wall.before=directions[i-1];
+      wall.after=directions[i+1];
+    }
     this.circles = cabinet.fans.map((item,index) => ({ ...item, kind:'fan', id:'fan'+index }));
     this.obstacles = cabinet.obstacles.map((points,index) =>
       points.map((point,i) => segment('obstacle'+index,point,points[(i+1)%points.length])));
@@ -42,6 +48,7 @@ export class Physics {
   }
 
   setPads(ids) {
+    this.strips=[];
     for (const wall of this.walls) wall.pads = [];
     for (const edges of this.obstacles) for (const edge of edges) edge.pad = null;
     for (const slot of this.cabinet.slots) {
@@ -50,12 +57,15 @@ export class Physics {
         this.obstacles[slot.mount.obstacle][slot.mount.wall].pad = {kind:'pad',id:slot.id};
         continue;
       }
-      const wall = this.walls[slot.mount.wall];
-      wall.pads.push({
-        id:slot.id, kind:'pad',
-        start:slot.mount.along-slot.length/2,
-        end:slot.mount.along+slot.length/2
-      });
+      const strip=slot.parts ? {id:slot.id, touching:false} : null;
+      if (strip) this.strips.push(strip);
+      for (const span of padSections(this.cabinet,slot)) {
+        this.walls[span.mount.wall].pads.push({
+          id:slot.id, kind:'pad', strip,
+          start:span.mount.along+span.start,
+          end:span.mount.along+span.end
+        });
+      }
     }
   }
 
@@ -153,7 +163,11 @@ export class Physics {
       coin.y = inlet.gateY+r+0.01;
       this.reflect(coin,0,1,{kind:'wall'});
     }
+    // End a bent pad contact only after checking all its facets for this coin.
+    this.railImpact=null;
+    for (const strip of this.strips) strip.touching=false;
     for (const wall of this.walls) this.hitWall(coin,wall,r);
+    for (const strip of this.strips) if (!strip.touching) coin.contacts.delete(strip.id);
     for (const obstacle of this.obstacles) this.hitObstacle(coin,obstacle,r);
     for (const circle of this.circles) {
       const dx = coin.x-circle.x, dy = coin.y-circle.y, distance = Math.hypot(dx,dy);
@@ -188,7 +202,9 @@ export class Physics {
     const pad = wall.pads.find(item => along >= item.start && along <= item.end);
     const hit = this.hitSegment(coin,wall,r,pad);
     for (const item of wall.pads) {
-      if (item !== pad || !hit) coin.contacts.delete(item.id);
+      if (item.strip) {
+        if (hit && item===pad) item.strip.touching=true;
+      } else if (item.id !== pad?.id || !hit) coin.contacts.delete(item.id);
     }
   }
 
@@ -231,6 +247,11 @@ export class Physics {
     if (along < -r-1 || along > surface.length+r+1) return false;
     const normal = dot(dx,dy,surface.nx,surface.ny);
     if (Math.abs(normal) > r+1) return false;
+    // An endpoint is exposed only outside both adjoining projections. A
+    // neighbouring wall's end cap must not steal the active pad's response.
+    if (along<0 && surface.before && dot(dx,dy,surface.before.tx,surface.before.ty)<0) return false;
+    if (along>surface.length && surface.after &&
+        dot(coin.x-surface.after.x,coin.y-surface.after.y,surface.after.tx,surface.after.ty)>0) return false;
     const clamped = Math.max(0,Math.min(surface.length,along));
     const px = surface.x+surface.tx*clamped, py = surface.y+surface.ty*clamped;
     const ox = coin.x-px, oy = coin.y-py;
@@ -244,14 +265,18 @@ export class Physics {
       }
       coin.x = px+nx*(r+0.015);
       coin.y = py+ny*(r+0.015);
-      this.reflect(coin,nx,ny,response);
+      // Correct both penetrations at a joint, but do not apply a second
+      // impulse for a pad and its neighbouring rail in one substep.
+      if (!this.railImpact || (this.railImpact==='wall' && response.kind==='wall')) {
+        if (this.reflect(coin,nx,ny,response)) this.railImpact=response.kind;
+      }
     }
     return true;
   }
 
   reflect(coin,nx,ny,surface) {
     const incoming = dot(coin.vx,coin.vy,nx,ny);
-    if (incoming >= -0.25) return;
+    if (incoming >= -0.25) return false;
     const p = this.params;
     const isFan = surface.kind === 'fan';
     const isPad = surface.kind === 'pad';
@@ -278,11 +303,12 @@ export class Physics {
     coin.vy = vy*Math.cos(angle)+vx*Math.sin(angle);
     this.cap(coin);
     coin.lastHit = this.time;
-    if (!isPad || !coin.contacts.has(surface.id)) {
+    if (!isPad || (-incoming >= 28 && !coin.contacts.has(surface.id))) {
       this.emit({kind:surface.kind,coin,id:surface.id,x:coin.x-nx*p.radius,y:coin.y-ny*p.radius,nx,ny,speed:-incoming,
         vx:coin.vx,vy:coin.vy});
       if (isPad) coin.contacts.add(surface.id);
     }
+    return true;
   }
 
   // Pair separation can push a newly admitted coin back up through the gate,

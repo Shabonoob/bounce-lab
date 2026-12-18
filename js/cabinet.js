@@ -1,3 +1,4 @@
+import { padSections, fanHousing } from './pad-geometry.js';
 import { inlet } from './config.js';
 import { chambers } from './visual-theme.js';
 
@@ -46,7 +47,47 @@ function stripe(c,x,y,n,color){
   c.restore();
 }
 
-export function drawPad(c,slot,on,light,flash=0) {
+export function drawPad(c,cabinet,slot,on,light,flash=0) {
+  const spans=padSections(cabinet,slot);
+  if (!slot.parts) {
+    for (const span of spans) drawPadSection(c,span,on,light,flash);
+    return;
+  }
+  // Offset the same wall polyline for each band of the casing. Intersect
+  // neighbouring offsets at the corner so the face is continuous across it.
+  const vertices=spans.map(({mount:{wall,along},start},i)=>{
+    const [x,y]=cabinet.outline[wall], a=spans[i].angle*Math.PI/180;
+    return [x+Math.cos(a)*(along+start),y+Math.sin(a)*(along+start)];
+  });
+  const last=spans.at(-1), a=last.angle*Math.PI/180;
+  vertices.push([last.x+Math.cos(a)*last.length/2,last.y+Math.sin(a)*last.length/2]);
+  const normals=spans.map(s=>[-Math.sin(s.angle*Math.PI/180),Math.cos(s.angle*Math.PI/180)]);
+  c.save();c.lineJoin='round';c.lineCap='butt';
+  function band(offset,width,color) {
+    const points=vertices.map(([x,y],i)=>{
+      const [u,v]=normals[i-1] || normals[0], [s,t]=normals[i] || normals.at(-1);
+      const k=offset/(1+u*s+v*t);
+      return [x+k*(u+s),y+k*(v+t)];
+    });
+    path(c,points);shade(c,null,color,width);
+  }
+  if (on) {
+    band(-1.5,16,'#91a8ec');band(-1.5,14,'#091330');
+    band(1,5,'#1a2447');c.setLineDash([3,3]);band(1,3,light+'9c');c.setLineDash([]);
+    c.shadowColor=light;c.shadowBlur=flash?16:9;band(-5,8,light);c.shadowBlur=0;
+    band(-7,2,'#ffffffce');band(-2,1,'#1182ab');
+    for (const [i,angle] of [[0,spans[0].angle],[vertices.length-1,last.angle+180]]) {
+      c.save();c.translate(...vertices[i]);c.rotate(angle*Math.PI/180);
+      box(c,0,i===0?-9:0,4,9,1,'#eef8ff');c.restore();
+    }
+    if (flash) {c.globalAlpha=flash;band(-5,10,'white');}
+  } else {
+    band(-2,8,'#091233');c.setLineDash([4,4]);band(-2,1,'#96b8efaa');
+  }
+  c.restore();
+}
+
+function drawPadSection(c,slot,on,light,flash) {
   c.save();c.translate(slot.x,slot.y);c.rotate(slot.angle*Math.PI/180);
   if(slot.mount)c.translate(0,-4);
   if(slot.side)c.scale(.89,.73);
@@ -69,7 +110,7 @@ export function drawPad(c,slot,on,light,flash=0) {
 }
 
 function fan(c,{x,y,r},light){
-  disc(c,x,y,r+6,'#050c25','#7293dd',1.6);
+  disc(c,x,y,r+fanHousing,'#050c25','#7293dd',1.6);
   disc(c,x,y,r+3,gradient(c,x,y-r,x,y+r,['#edfbff','#6c86cc','#29366c']),'#13173a',1.4);
   disc(c,x,y,r+.5,'#091537',light,1.8);
   disc(c,x,y,r-2,'#182963','#030b2b',2);
@@ -197,7 +238,7 @@ export function paintCabinet(c,key,cabinet,slots,available,phase=0) {
     path(c,pts.map(([x,y])=>[200+(x-200)*.7,173+(y-173)*.7]),true);shade(c,'#4d2857',light);
     spark(c,200,173,8,'#fff8be');
   }
-  for(const slot of cabinet.slots)if(slots.includes(slot.id)||available.includes(slot))drawPad(c,slot,slots.includes(slot.id),pad);
+  for(const slot of cabinet.slots)if(slots.includes(slot.id)||available.includes(slot))drawPad(c,cabinet,slot,slots.includes(slot.id),pad);
   for(const item of cabinet.fans)fan(c,item,light);
   c.restore();
 }

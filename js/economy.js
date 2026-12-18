@@ -58,21 +58,33 @@ export class RunEconomy {
     return price.cmp(min)<0 ? min : price;
   }
 
-  price(tier, factor, growth, count, discount) {
+  price(tier, factor, growth, count, discount, premium = 1) {
     const base = this.value(tier).mul(this.config.referenceHits).mul(factor)
-      .mul(this.difficulty()).mul(decimal(growth).mul(count).add(1));
+      .mul(this.difficulty()).mul(decimal(growth).mul(count).add(1)).mul(premium);
     return this.discounted(base,discount);
+  }
+
+  productionFactor(opening, mature = opening) {
+    const progress = Math.min(28,Math.max(0,this.highest-22));
+    return decimal(opening).sub(decimal(opening-mature).mul(progress).div(28));
   }
 
   get coinPrice() {
     if (this.minimum === 1 && this.purchases < this.config.openingPrices.length) {
       return this.discounted(decimal(this.config.openingPrices[this.purchases]),'addDiscount');
     }
-    return this.price(this.minimum,this.config.addFactor,this.config.addGrowth,this.addInBand,'addDiscount');
+    const count = Math.max(this.addInBand, Math.floor(Math.min(this.purchases,400)/12));
+    const extra = Math.max(0,(this.normalCount ?? 1)-4);
+    const maturity = Math.max(0,this.highest-12) + Math.min(8,this.permanent.ascensions ?? 0)*3;
+    const early = Math.max(0,28-maturity)/28;
+    const premium = decimal((1 + early * (extra/3)**3).toFixed(6));
+    const factor = this.productionFactor(this.config.addFactor,this.config.matureAddFactor);
+    return this.price(this.minimum,factor,this.config.addGrowth,count,'addDiscount',premium);
   }
 
   mergePrice(tier) {
-    return this.price(tier,this.config.mergeFactor,this.config.mergeGrowth,this.paidMergesInBand,'mergeDiscount');
+    const factor = this.productionFactor(this.config.mergeFactor,this.config.matureMergeFactor);
+    return this.price(tier,factor,this.config.mergeGrowth,this.paidMergesInBand,'mergeDiscount');
   }
 
   padCost(count, table = this.config.padPrices) {
