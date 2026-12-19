@@ -1,5 +1,7 @@
 import { cabinets } from './config.js';
-import { hitSamples, soloHits, sampleCounts, branches } from './hit-samples.js';
+import * as open from './hit-samples.js';
+import * as contained from './hit-field.js';
+const {sampleCounts}=open;
 
 const sum = values => values.reduce((total,value) => total+value,0);
 const mix = (start,end,weight) => start+(end-start)*weight;
@@ -11,7 +13,8 @@ function interpolate(rows, count, type) {
   return rows[top-1][type].map((value,index)=>mix(value,rows[top][type][index],fraction));
 }
 
-function installedRates(key, installed, normalCount, specialCount, type) {
+function installedRates(key, installed, normalCount, specialCount, type, field) {
+  const {hitSamples,soloHits,branches}=field ? contained : open;
   const ids = cabinets[key].slots.map(slot=>slot.id);
   const chosen = new Set(installed);
   const row = hitSamples[key][chosen.size-1];
@@ -52,10 +55,10 @@ function installedRates(key, installed, normalCount, specialCount, type) {
   return ids.map((id,i)=>i===0 ? prefix[0] : chosen.has(id) ? complete[i]*scale : 0);
 }
 
-export function estimateHits(key, installed, count, specials = 0) {
+export function estimateHits(key, installed, count, specials = 0, field = false) {
   const ids = cabinets[key].slots.map(slot=>slot.id);
-  const normal = installedRates(key,installed,Math.max(1,count),specials,'normal');
-  const special = specials ? installedRates(key,installed,Math.max(1,count),specials,'special') : normal;
+  const normal = installedRates(key,installed,Math.max(1,count),specials,'normal',field);
+  const special = specials ? installedRates(key,installed,Math.max(1,count),specials,'special',field) : normal;
   const perCoin = sum(normal), specialPerCoin = sum(special);
   function shares(values,total) {
     return new Map(ids.slice(1).filter(id=>installed.includes(id))

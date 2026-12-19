@@ -1,4 +1,4 @@
-import { pairGraceSeconds, defaults, inlet, width, height } from './config.js';
+import { padSpeedScale, pairGraceSeconds, defaults, inlet, width, height } from './config.js';
 import { padSections } from './pad-geometry.js';
 
 const dot = (x,y,nx,ny) => x * nx + y * ny;
@@ -24,6 +24,7 @@ export class Physics {
   constructor(cabinet, emit = () => {}, random = Math.random) {
     this.params = { ...defaults };
     this.pairGrace=pairGraceSeconds;
+    this.containment=false;
     this.emit = emit;
     this.random = random;
     this.coins = [];
@@ -34,6 +35,9 @@ export class Physics {
 
   setCabinet(cabinet) {
     this.cabinet = cabinet;
+    this.padScale=cabinet.padSpeedScale ?? padSpeedScale;
+    // The missing edge is not part of the wall list. Its normal points inward.
+    this.mouth=segment('field',cabinet.outline.at(-1),cabinet.outline[0],'field');
     this.walls = cabinet.outline.slice(1).map((point,index) => segment('wall'+index,cabinet.outline[index],point));
     const directions=this.walls.map(({x,y,tx,ty})=>({x,y,tx,ty}));
     for (const [i,wall] of this.walls.entries()) {
@@ -90,6 +94,7 @@ export class Physics {
       state:startAt > this.time ? 'waiting' : 'belt',entered:false});
     coin.low = 0;
     coin.outside = 0;
+    coin.overRim=false;
     coin.contacts.clear();
     coin.pairDelay=0;
     coin.passing=null;
@@ -111,6 +116,8 @@ export class Physics {
   }
 
   queue(coin) {
+    if (coin.state!=='active') return;
+    coin.overRim=false;
     coin.entered = false;
     coin.state = 'queued';
     coin.readyAt = this.time + 0.30;
@@ -153,23 +160,36 @@ export class Physics {
     const p = this.params, r = p.radius;
     coin.vy += p.gravity * dt;
     this.cap(coin);
-    const oldY = coin.y;
+    const gate=this.mouth;
+    const previous=dot(coin.x-gate.x,coin.y-gate.y,gate.nx,gate.ny);
     coin.x += coin.vx * dt;
     coin.y += coin.vy * dt;
+    const depth=dot(coin.x-gate.x,coin.y-gate.y,gate.nx,gate.ny);
     if (!coin.entered) {
-      const left = inlet.left+r, right = inlet.right-r;
-      if (coin.x < left || coin.x > right) {
-        coin.vx = (coin.x < left ? 1 : -1)*Math.abs(coin.vx)*p.wall;
-        coin.x = Math.max(left,Math.min(right,coin.x));
+      if (this.cabinet.duct) {
+        const left=inlet.left+r,right=inlet.right-r;
+        if (coin.x<left || coin.x>right) {
+          coin.vx=(coin.x<left ? 1 : -1)*Math.abs(coin.vx)*p.wall;
+          coin.x=Math.max(left,Math.min(right,coin.x));
+        }
       }
-      if (coin.y < inlet.gateY) return;
-      coin.entered = true;
+      if (depth<0) return;
+      coin.entered=true;
     }
-    if (coin.entered && coin.x > inlet.left-r && coin.x < inlet.right+r &&
-        oldY >= inlet.gateY-r && coin.y < inlet.gateY+r && coin.vy < 0) {
-      coin.y = inlet.gateY+r+0.01;
-      this.reflect(coin,0,1,{kind:'wall'});
+    if (coin.overRim || (previous<0 && this.atMouth(coin) && depth<0)) {
+      coin.overRim=true;
+      // Remain in free flight above the mouth, including off-screen arcs.
+      if (depth<0) return;
+      if (previous<0 && this.atMouth(coin)) {
+        coin.overRim=false;
+        coin.outside=0;
+      } else {
+        if ((coin.outside+=dt)>.11 || coin.y>height+30) this.queue(coin);
+        return;
+      }
     }
+    if (previous>=0 && depth<r) this.crossMouth(coin,depth);
+    if (coin.overRim) return;
     // End a bent pad contact only after checking all its facets for this coin.
     this.railImpact=null;
     for (const strip of this.strips) strip.touching=false;
@@ -196,7 +216,7 @@ export class Physics {
     }
     if (coin.entered && !inside(coin.x,coin.y,this.cabinet.outline)) coin.outside += dt;
     else coin.outside = 0;
-    if (coin.outside > 0.11 || coin.y > height+30 || coin.y < -45 || coin.x < -30 || coin.x > width+30) this.queue(coin);
+    if (coin.outside > 0.11 || coin.y > height+30 || coin.x < -30 || coin.x > width+30) this.queue(coin);
   }
 
   hitWall(coin,wall,r) {
@@ -293,7 +313,24 @@ export class Physics {
     }
     const tangent = dot(coin.vx,coin.vy,-ny,nx)*(1-p.friction);
     const floor = ny < -0.42 ? p.bounce*(-ny) : 0;
-    const normal = Math.max(floor,-incoming*(isPad ? p.pad : p.wall),isFan ? p.fan*0.78 : 0);
+    let normal = Math.max(floor,-incoming*(isPad ? p.pad : p.wall),isFan ? p.fan*0.78 : 0);
+    const spring=isPad && surface.id==='floor' && this.cabinet.floorDrive;
+    if (isPad) {
+      if (spring) {
+        // A powered floor restores weak landings but cannot compound energy.
+        // The outer springs launch slightly higher than the centre.
+        const offset=Math.min(1,Math.abs(coin.x-200)/142);
+        const drive=spring.base+spring.edge*offset+(this.random()-.5)*spring.variation;
+        normal=Math.min(spring.limit,Math.max(normal,drive));
+        normal*=this.padScale;
+      } else {
+        // Preserve weak glancing contacts on the angled rails.
+        const weight=Math.max(0,Math.min(1,(normal-460)/140));
+        normal*=1-(1-this.padScale)*weight;
+        if (surface.id==='floor' && this.cabinet.floorLimit) normal=Math.min(normal,this.cabinet.floorLimit);
+      }
+    }
+    if (surface.kind==='field') normal=-incoming*Math.min(1,p.wall);
     let vx = nx*normal-ny*tangent, vy = ny*normal+nx*tangent;
     if (isFan) {
       vx = vx*(1-surface.steer)+surface.biasX*p.fan*surface.steer;
@@ -309,10 +346,14 @@ export class Physics {
         vy += ny*(62-separation);
       }
     }
-    const angle = (this.random()-0.5)*p.jitter*2;
+    const spread=spring ? spring.spread : 1;
+    const angle = surface.kind==='field' ? 0 : (this.random()-0.5)*p.jitter*2*spread;
     coin.vx = vx*Math.cos(angle)-vy*Math.sin(angle);
     coin.vy = vy*Math.cos(angle)+vx*Math.sin(angle);
     this.cap(coin);
+    // The missing fans leave little lateral motion. Vary the launch angle
+    // but bound conversion of horizontal speed back into vertical speed.
+    if (spring) coin.vy=Math.max(coin.vy,-normal*1.035);
     coin.lastHit = this.time;
     if (!isPad || (-incoming >= 28 && !coin.contacts.has(surface.id))) {
       this.emit({kind:surface.kind,coin,id:surface.id,x:coin.x-nx*p.radius,y:coin.y-ny*p.radius,nx,ny,speed:-incoming,
@@ -322,11 +363,31 @@ export class Physics {
     return true;
   }
 
-  // Pair separation can push a newly admitted coin back up through the gate,
-  // even while its velocity points down. Keep the correction on the inside.
+  atMouth(coin) {
+    const m=this.mouth;
+    const along=dot(coin.x-m.x,coin.y-m.y,m.tx,m.ty);
+    return along>=0 && along<=m.length;
+  }
+
+  crossMouth(coin,depth) {
+    if (coin.overRim || !this.atMouth(coin)) return;
+    const m=this.mouth;
+    if (!this.containment) {
+      if (depth<0) coin.overRim=true;
+      return;
+    }
+    const inward=dot(coin.vx,coin.vy,m.nx,m.ny);
+    if (inward>=0 && depth>=0) return;
+    const push=this.params.radius+.01-depth;
+    coin.x+=m.nx*push;
+    coin.y+=m.ny*push;
+    if (inward<0) this.reflect(coin,m.nx,m.ny,m);
+  }
+
   constrainGate(coin) {
-    if (coin.y < inlet.gateY && coin.x >= inlet.left && coin.x <= inlet.right)
-      coin.y = inlet.gateY + 0.01;
+    const m=this.mouth;
+    const depth=dot(coin.x-m.x,coin.y-m.y,m.nx,m.ny);
+    if (depth<this.params.radius) this.crossMouth(coin,depth);
   }
 
   updatePassing(coin,h) {
@@ -372,9 +433,11 @@ export class Physics {
         a.y -= push*ny;
         b.x += push*nx;
         b.y += push*ny;
-        this.constrainGate(a);
-        this.constrainGate(b);
-        if (approach <= 0) continue;
+        if (approach <= 0) {
+          this.constrainGate(a);
+          this.constrainGate(b);
+          continue;
+        }
         const impulse = approach*0.88;
         a.vx -= impulse*nx;
         a.vy -= impulse*ny;
@@ -382,6 +445,8 @@ export class Physics {
         b.vy += impulse*ny;
         this.cap(a);
         this.cap(b);
+        this.constrainGate(a);
+        this.constrainGate(b);
         this.emit({kind:'pair',coin:a,other:b,speed:approach});
       }
     }

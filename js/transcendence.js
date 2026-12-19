@@ -3,6 +3,7 @@ const node=(id,name,price,key,value,parents,description,extra={})=>({
   features:[],implemented:true,timing:'now',visibility:'visible',branch:id[0],...extra
 });
 export const lateSkills=[
+  node('E10','Containment Field',3,'containment',true,['E02'],'全筐体の開口部で外向きのコインを反射。設定で切替可'),
   node('A08','Full Batch',8,'maxBuy',true,['A02'],'Cashと上限の範囲でMAX購入'),
   node('T01','Quiet Shift',20,'offlineIncome',10,['P07','A06'],'オフライン収益10%・最大1時間',
     {tier:80,feature:'Legendary',finite:24,visibility:'hidden'}),

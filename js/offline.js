@@ -19,7 +19,7 @@ function cohort(game) {
   return counts;
 }
 function signature(game,counts=cohort(game)) {
-  return JSON.stringify([4,game.key,game.slots,Array.from(counts).sort((a,b)=>a[0]-b[0]),game.reward(1).toString()]);
+  return JSON.stringify([5,game.physics.containment,game.key,game.slots,Array.from(counts).sort((a,b)=>a[0]-b[0]),game.reward(1).toString()]);
 }
 export function sampleOnline(game,previousSecond) {
   if (game.testing || game.debugCards || game.debugSkills || Math.floor(game.elapsed)<=previousSecond) return;
@@ -40,7 +40,7 @@ function modeledRate(counts,perCoin,game) {
 }
 export function incomeBaseline(game) {
   const counts=cohort(game);
-  const predicted=modeledRate(counts,estimateHits(game.key,game.slots,game.normalCount,game.cardEngine.specials.length).perCoin,game);
+  const predicted=modeledRate(counts,estimateHits(game.key,game.slots,game.normalCount,game.cardEngine.specials.length,game.physics.containment).perCoin,game);
   const state=game.offline;
   if (state.sampleKey!==signature(game,counts) || state.sample.length<20) return predicted;
   return state.sample.reduce((sum,value)=>sum.add(value),zero).div(state.sample.length);
@@ -115,7 +115,7 @@ function project(game,opts,seconds,base,start,settings) {
       const count=game.normalCount;
       const specialCount = deck.specials.length;
       const modelKey = count + ':' + specialCount;
-      if (!hitModels.has(modelKey)) hitModels.set(modelKey,estimateHits(game.key,installed,count,specialCount));
+      if (!hitModels.has(modelKey)) hitModels.set(modelKey,estimateHits(game.key,installed,count,specialCount,game.physics.containment));
       const {perCoin,shares,specialPerCoin,specialShares}=hitModels.get(modelKey);
       const allHits=perCoin*span;
       const same=populations.size===initial.size && [...populations].every(([tier,n])=>initial.get(tier)===n);

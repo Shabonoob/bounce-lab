@@ -8,12 +8,12 @@ import { chamberRecord, chamberRules, nextChamber, reserveChamber, surplus } fro
 const $=id=>document.getElementById(id);
 const time=value=>value===null ? '—' : Math.floor(value/3600)+'時間 '+Math.floor(value%3600/60)+'分 '+Math.floor(value%60)+'秒';
 
-function preview(id,cabinet) {
+function preview(id,cabinet,containment) {
   const canvas=document.createElement('canvas');
   canvas.width=width;canvas.height=height;
   canvas.setAttribute('aria-hidden','true');
   const ctx=canvas.getContext('2d');
-  paintCabinet(ctx,id,cabinet,[cabinet.slots[0].id],cabinet.slots);
+  paintCabinet(ctx,id,cabinet,[cabinet.slots[0].id],cabinet.slots,0,containment);
   drawBelt(ctx,0,chambers[id].light);
   for(const fan of cabinet.fans)drawFanBlades(ctx,fan,0,chambers[id].light);
   return canvas;
@@ -54,7 +54,7 @@ export function bindChambers(game,view,input,commit) {
       button.dataset.reserve=id;
       button.onclick=async()=>{if (await commit(draft=>reserveChamber(draft,id))) render();};
       const info=document.createElement('div');info.append(title,meta,button);
-      box.append(preview(id,cabinet),info);
+      box.append(preview(id,cabinet,game.physics.containment),info);
       return box;
     }));
     const totalFinite=skills.filter(skill=>Number.isFinite(skill.max) && skill.implemented);

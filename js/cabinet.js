@@ -129,18 +129,20 @@ export function drawFanBlades(c,{x,y,r},time,light) {
   }
   disc(c,0,0,r*.25,'#18336d',light,1.2);disc(c,0,0,1.5,'#fff');c.restore();
 }
-function intake(c,{light,foil}){
+function intake(c,{light,foil},duct){
   const x=inlet.start-18;
-  box(c,166,23,68,108,10,gradient(c,166,0,234,0,['#394578','#829adb','#273866','#152452','#93b6ef','#394578']),'#090e2a',4);
-  box(c,171,27,58,100,6,gradient(c,171,0,229,0,['#050c26','#162759','#213a78','#0b1432']),'#172657',2);
-  box(c,173,37,2,84,1,light+'aa');box(c,225,36,2,85,1,light+'aa');
-  box(c,164,34,7,15,2,'#273766');
-  box(c,229,34,7,15,2,'#273766');
-  box(c,177,20,46,10,3,'#141c47','#748ecd');
-  stripe(c,187,22,4,'#ffcd5e');
-  for(let i=0;i<3;i++){
-    const y=78+i*11;
-    path(c,[[190,y],[200,y+5],[210,y]]);shade(c,null,light+['48','83','cb'][i],3);
+  if(duct){
+    box(c,166,23,68,108,10,gradient(c,166,0,234,0,['#394578','#829adb','#273866','#152452','#93b6ef','#394578']),'#090e2a',4);
+    box(c,171,27,58,100,6,gradient(c,171,0,229,0,['#050c26','#162759','#213a78','#0b1432']),'#172657',2);
+    box(c,173,37,2,84,1,light+'aa');box(c,225,36,2,85,1,light+'aa');
+    box(c,164,34,7,15,2,'#273766');
+    box(c,229,34,7,15,2,'#273766');
+    box(c,177,20,46,10,3,'#141c47','#748ecd');
+    stripe(c,187,22,4,'#ffcd5e');
+    for(let i=0;i<3;i++){
+      const y=78+i*11;
+      path(c,[[190,y],[200,y+5],[210,y]]);shade(c,null,light+['48','83','cb'][i],3);
+    }
   }
   box(c,x,23,142,52,10,gradient(c,0,22,0,75,['#a5c5fc','#4e65af','#25366e','#151c43']),'#070f2d',4);
   box(c,x+1,24,140,48,9,null,'#98b5ff',1.4);
@@ -151,7 +153,7 @@ function intake(c,{light,foil}){
     path(c,[[a,37],[a+4,41],[a,45]]);shade(c,null,light+'77',2);
   }
   bolt(c,x+6,27);bolt(c,x+133,27);
-  for(const x of [168,232])box(c,x-6,106,12,21,4,foil,'#16224c',2);
+  if(duct)for(const x of [168,232])box(c,x-6,106,12,21,4,foil,'#16224c',2);
 }
 export function drawBelt(c,time,light) {
   const y=inlet.y+6.5,x=inlet.start-10,end=inlet.x;
@@ -204,8 +206,27 @@ function field(c,key,outline,{deep,foil,light},phase) {
   c.restore();
 }
 
+function drawContainment(c,outline) {
+  const [x,y]=outline[0], [u,v]=outline.at(-1), length=Math.hypot(u-x,v-y);
+  c.save();
+  c.translate(x,y);
+  c.rotate(Math.atan2(v-y,u-x));
+  c.fillStyle=gradient(c,0,-6,0,10,['#38efff00','#53fbffa3','#33e6ff46','#15daf900']);
+  c.fillRect(0,-6,length,16);
+  c.shadowColor='#00eaff';c.shadowBlur=8;
+  path(c,[[0,0],[length,0]]);shade(c,null,'#baffffed',1.8);
+  c.setLineDash([6,5]);
+  path(c,[[5,4],[length-5,4]]);shade(c,null,'#76f9ffad',1.2);
+  c.setLineDash([]);
+  for (const end of [0,length]) {
+    disc(c,end,0,5,'#0b345c','#7bffff',1.7);
+    disc(c,end,0,2.4,'#d3ffff');
+  }
+  c.restore();
+}
+
 // The inner rail follows the authored wall path, including the open inlet.
-export function paintCabinet(c,key,cabinet,slots,available,phase=0) {
+export function paintCabinet(c,key,cabinet,slots,available,phase=0,containment=false) {
   const style=chambers[key],{foil,light,pad}=style,outline=cabinet.outline;
   c.save();c.lineCap=c.lineJoin='round';
   const bottom=Math.max(...outline.map(p=>p[1]));
@@ -217,7 +238,7 @@ export function paintCabinet(c,key,cabinet,slots,available,phase=0) {
   }
   c.save();c.translate(0,7);path(c,outline);c.shadowBlur=16;c.shadowColor='#030626';shade(c,null,'#040720',30);c.restore();
   field(c,key,outline,style,phase);
-  intake(c,style);
+  intake(c,style,cabinet.duct);
   path(c,outline);
   const metal=gradient(c,30,120,358,409,['#5d78cc','#e2faff','#7086cc','#364688','#899dec','#283665','#a0baff']);
   shade(c,null,'#0a1132',29);shade(c,null,metal,25);shade(c,null,'#213164',21);
@@ -228,11 +249,12 @@ export function paintCabinet(c,key,cabinet,slots,available,phase=0) {
   for(const [i,[x,y]] of outline.entries())if(!i || i===outline.length-1 || (key==='heart'?i%4===2:i%2)){
     disc(c,x,y,6,'#26376d','#afc5ff');bolt(c,x,y);
   }
-  if(key==='flat'||key==='hourglass'){
+  if(key==='hourglass'){
     for(const x of [94,263]){
       box(c,x-3,114,50,16,4,'#182755','#8294d9');stripe(c,x+6,118,5,'#ffcc50');
     }
   }
+  if(containment)drawContainment(c,outline);
   for(const pts of cabinet.obstacles){
     path(c,pts,true);shade(c,gradient(c,184,157,211,188,['#fff7c8',light,foil,'#892945']),'#13112d',2);
     path(c,pts.map(([x,y])=>[200+(x-200)*.7,173+(y-173)*.7]),true);shade(c,'#4d2857',light);

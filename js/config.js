@@ -2,6 +2,7 @@ export const width = 400;
 export const height = 458;
 export const inlet = { x: 184, y: 42, start: 52, speed: 180, pitch: 22, gateY: 122, left: 171, right: 229 };
 
+export const padSpeedScale = .90;
 export const pairGraceSeconds = 0.4;
 
 export const defaults = {
@@ -72,7 +73,9 @@ function strip(outline, first, last, id, label, inset) {
 
 const extendedPrices = [...economy.padPrices,100000000,2000000000];
 const heart = [[170,122],[145,105],[113,94],[80,97],[54,113],[37,144],[32,180],[38,221],[57,261],[84,301],[160,387],[200,425],[240,387],[316,301],[343,261],[362,221],[368,180],[363,144],[346,113],[320,97],[287,94],[255,105],[230,122]];
-const flat = [[170,122],[78,122],[48,149],[48,366],[68,397],[332,397],[352,366],[352,149],[322,122],[230,122]];
+const flat = [[48,122],[48,397],[352,397],[352,122]];
+// Preserve the centres of all four side pads from the former bevelled rail.
+const flatOffset = at => (149+217*at-122)/275;
 const diamond = [[200,154],[218,173],[200,192],[182,173]];
 function diamondPad(edge,id,label,side) {
   const pad = mount(diamond,edge,id,label,Math.hypot(18,19));
@@ -85,31 +88,33 @@ const hourglass = [
   [352,404],[352,380],[242,270],[242,260],[352,150],[352,122],[230,122]
 ];
 
-const drift = [[170,122],[105,116],[52,145],[45,296],[85,367],[150,409],[305,409],
-  [360,358],[366,215],[325,144],[269,122],[230,122]];
-const prism = [[170,122],[115,122],[64,156],[48,228],[85,302],[76,346],[143,404],[257,404],
-  [324,346],[315,302],[352,228],[336,156],[285,122],[230,122]];
+const drift = [[52,145],[45,296],[85,367],[150,409],[305,409],
+  [360,358],[366,215],[325,144]];
+const prism = [[64,156],[48,228],[85,302],[76,346],[143,404],[257,404],
+  [324,346],[315,302],[352,228],[336,156]];
 
 export const cabinets = {
   flat: {
     label: '基本型',
     padPrices:[460,...economy.padPrices.slice(1)],
     outline: flat,
-    fans: [fan(75,389,15,0.83,-0.67,0.55),fan(325,389,15,-0.83,-0.67,0.55)],
+    launchVX:94, launchSpread:92,
+    floorDrive:{base:484,edge:102,variation:96,limit:654,spread:10},
+    fans: [],
     obstacles: [],
     slots: [
-      mount(flat,4,'floor','底面',flat[5][0]-flat[4][0]),
-      mount(flat,2,'left-low','左壁下部',68,0.75),
-      mount(flat,6,'right-low','右壁下部',68,0.25),
-      mount(flat,2,'left-high','左壁上部',68,0.25),
-      mount(flat,6,'right-high','右壁上部',68,0.75)
+      mount(flat,1,'floor','底面',flat[2][0]-flat[1][0]),
+      mount(flat,0,'left-low','左壁下部',68,flatOffset(.75)),
+      mount(flat,2,'right-low','右壁下部',68,1-flatOffset(.75)),
+      mount(flat,0,'left-high','左壁上部',68,flatOffset(.25)),
+      mount(flat,2,'right-high','右壁上部',68,1-flatOffset(.25))
     ]
   },
   heart: {
     label: 'ハート型',
     launchVX: 56,
     launchSpread: 12,
-    outline: heart,
+    outline: heart, duct:true,
     padPrices: extendedPrices.slice(0,5),
     fans: [fan(198,400,23,0.68,-0.83,0.36)],
     obstacles: [],
@@ -125,7 +130,8 @@ export const cabinets = {
   hourglass: {
     label: '砂時計型',
     padPrices: extendedPrices,
-    outline: hourglass,
+    outline: hourglass, duct:true,
+    padSpeedScale:.95, floorLimit:840,
     fans: [fan(69,390,17,0.85,-0.66,0.60),fan(331,390,17,-0.85,-0.66,0.60)],
     obstacles: [diamond],
     slots: [
@@ -141,31 +147,32 @@ export const cabinets = {
   drift: {
     label:'偏流型',
     outline:drift,
-    launchVX:35,
+    launchVX:61, launchSpread:56,
     fans:[fan(135,386,19,0.83,-0.63,0.52),fan(329,377,15,-0.74,-0.70,0.44)],
     obstacles:[],
     slots:[
-      mount(drift,5,'floor','底面',114),
-      mount(drift,2,'left-high','左の縦壁',124),
-      mount(drift,3,'left-low','左下の斜面',66),
-      mount(drift,7,'right-low','右の縦壁',124),
-      mount(drift,8,'right-high','右上の斜面',68)
+      mount(drift,3,'floor','底面',114),
+      mount(drift,0,'left-high','左の縦壁',124),
+      mount(drift,1,'left-low','左下の斜面',66),
+      mount(drift,5,'right-low','右の縦壁',124),
+      mount(drift,6,'right-high','右上の斜面',68)
     ]
   },
   prism: {
     label:'多面型',
     outline:prism,
+    launchVX:32, launchSpread:38,
     padPrices:extendedPrices,
     fans:[fan(124,377,15,0.77,-0.72,0.55),fan(277,377,15,-0.77,-0.72,0.55)],
     obstacles:[],
     slots:[
-      mount(prism,6,'floor','底面',96),
-      mount(prism,2,'left-high','左上の斜面',59),
-      mount(prism,4,'left-low','左下の斜面',30,0.47),
-      mount(prism,8,'right-low','右下の斜面',30,0.53),
-      mount(prism,10,'right-high','右上の斜面',59),
-      mount(prism,3,'left-mid','左中段の斜面',68),
-      mount(prism,9,'right-mid','右中段の斜面',68)
+      mount(prism,4,'floor','底面',96),
+      mount(prism,0,'left-high','左上の斜面',59),
+      mount(prism,2,'left-low','左下の斜面',30,0.47),
+      mount(prism,6,'right-low','右下の斜面',30,0.53),
+      mount(prism,8,'right-high','右上の斜面',59),
+      mount(prism,1,'left-mid','左中段の斜面',68),
+      mount(prism,7,'right-mid','右中段の斜面',68)
     ]
   }
 };

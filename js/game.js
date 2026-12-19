@@ -28,6 +28,11 @@ export class Game extends RunEconomy {
     if (!this.testing && !this.debugCards && !this.debugSkills) trackMission(this.permanent,event,count);
   }
 
+  setContainment(enabled) {
+    this.fieldEnabled=enabled;
+    this.physics.containment=!!this.modifiers.containment && enabled;
+  }
+
   resetBoard(key,random = this.physics?.random) {
     this.runId = crypto.randomUUID();
     this.initialCash = this.cash;
@@ -46,6 +51,7 @@ export class Game extends RunEconomy {
     this.resetMetrics();
     this.cardEngine = new CardEngine(this);
     this.physics = new Physics(cabinets[key],event => this.onPhysics(event),random);
+    this.setContainment(this.fieldEnabled ?? true);
     if (params) this.physics.params = params;
     const tier = this.modifiers.startingTier;
     this.highest = tier;

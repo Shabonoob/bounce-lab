@@ -209,6 +209,7 @@ export function bindProfile(profile,input,view) {
   const production = bindProduction(game,input,schedule);
   function updateEffects() {
     game.modifiers = combinedEffects({...game.permanent,sandboxSkills:game.debugSkills});
+    syncField();
     input.refresh();
     production();
   }
@@ -276,6 +277,19 @@ export function bindProfile(profile,input,view) {
     $('start-ascension').disabled = !points || busy || !!profile.blocked || game.testing || !!game.debugSkills || !!game.debugCards;
   }
 
+  function syncField() {
+    game.setContainment(settings.fieldEnabled);
+    $('field-setting').hidden=!game.modifiers.containment;
+    $('field-enabled').checked=game.physics.containment;
+    view.drawMachine();
+  }
+  $('field-enabled').onchange=()=>{
+    if (!game.modifiers.containment) return;
+    settings.fieldEnabled=$('field-enabled').checked;
+    syncField();
+    schedule();
+  };
+  syncField();
   $('haptics').checked = settings.haptics;
   $('haptics').onchange = ()=>{ settings.haptics = $('haptics').checked; };
   $('scientific').addEventListener('change',()=>{ settings.scientific = view.scientific; });
@@ -284,7 +298,7 @@ export function bindProfile(profile,input,view) {
     const url = URL.createObjectURL(new Blob([capture()],{type:'application/json'}));
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'bounce-lab-save-v1.0-RC4.json';
+    link.download = 'bounce-lab-save-v1.0-RC5.json';
     link.click();
     setTimeout(()=>URL.revokeObjectURL(url),1000);
   };

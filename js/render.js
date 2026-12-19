@@ -240,7 +240,7 @@ export class View {
     const ctx=this.machine,{key,cabinet,slots}=this.game;
     ctx.clearRect(0,0,width,height);
     this.phase=this.growth();
-    paintCabinet(ctx,key,cabinet,slots,this.game.availablePads(),this.phase);
+    paintCabinet(ctx,key,cabinet,slots,this.game.availablePads(),this.phase,this.game.physics.containment);
   }
 
   draw(dt,alpha) {

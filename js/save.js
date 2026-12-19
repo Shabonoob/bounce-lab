@@ -10,7 +10,7 @@ import { Game } from './game.js';
 import { byId, combinedEffects } from './skills.js';
 import { unitModifiers } from './economy.js';
 
-export const preferences = {scientific:true,haptics:true,sound:true,volume:20,render:'auto',power:'normal',wake:false,offlineAdd:true,offlineMerge:true};
+export const preferences = {fieldEnabled:true,scientific:true,haptics:true,sound:true,volume:20,render:'auto',power:'normal',wake:false,offlineAdd:true,offlineMerge:true};
 const fields = ['elapsed','highest','minimum','purchases','merges','addInBand','paidMergesInBand',
   'padSets','firstTierAt','revenueByTier','history','coinCounts','minimumChanges'];
 const counters = ['purchases','merges','addInBand','paidMergesInBand'];
@@ -121,6 +121,7 @@ export function migrate(data) {
     for (const coin of r.coins) if (coin.type==='special') coin.cardSlot=0;
   }
   check(data.format==='bounce-lab' && data.schema===11);
+  data.settings.fieldEnabled ??= preferences.fieldEnabled;
   data.settings.sound ??= preferences.sound;
   data.settings.volume ??= preferences.volume;
   const params = data.run.params;
@@ -207,7 +208,7 @@ export function restore(text,emit=()=>{},{deferMissions=false}={}) {
   check(uuid(runId) && Object.hasOwn(cabinets,r.key) && Number.isFinite(Date.parse(data.savedAt)));
   if (settings.tree) check(Number.isFinite(settings.tree.zoom) && settings.tree.zoom>=0.05 &&
     settings.tree.zoom<=2 && Number.isFinite(settings.tree.x) && finite(settings.tree.y));
-  check(['normal','low','off'].includes(settings.power) && ['wake','offlineAdd','offlineMerge'].every(key=>typeof settings[key]==='boolean'));
+  check(['normal','low','off'].includes(settings.power) && ['fieldEnabled','wake','offlineAdd','offlineMerge'].every(key=>typeof settings[key]==='boolean'));
   const offline=r.offline;
   check(offline && finite(offline.activeAt) && finite(offline.through) && Array.isArray(offline.sample) &&
       offline.sample.length<=60 && (offline.sampleKey===null || typeof offline.sampleKey==='string'));
@@ -337,6 +338,7 @@ export function restore(text,emit=()=>{},{deferMissions=false}={}) {
   check(unique(bodies.map(c=>c.cardId)) && unique(bodies.map(c=>c.cardSlot)) &&
     bodies.every(c=>integer(c.cardSlot) && c.cardSlot<slotCount(collection,'COINS')));
   const game = new Game(r.key,()=>{},Math.random,combinedEffects(a));
+  game.setContainment(settings.fieldEnabled);
   game.freePad = r.freePad;
   game.autoSpent = amount(r.autoSpent);
   game.autoAt = r.elapsed+2;
@@ -369,6 +371,8 @@ export function restore(text,emit=()=>{},{deferMissions=false}={}) {
     if (c.state==='queued') check(finite(c.readyAt));
     if (['waiting','belt'].includes(c.state)) check(finite(c.startAt));
     check(Array.isArray(c.contacts) && c.contacts.every(id=>game.slots.includes(id)));
+    c.overRim ??= false;
+    check(typeof c.overRim==='boolean');
     c.pairDelay ??= 0;
     c.passing ??= null;
     check(finite(c.pairDelay) && c.pairDelay<=1);
