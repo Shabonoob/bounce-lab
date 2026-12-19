@@ -75,7 +75,9 @@ class Coins3D {
     });
   }
 
-  resize(w,h,dpr) {
+  resize(w,h,dpr,worldHeight) {
+    this.camera.bottom=-worldHeight;
+    this.camera.updateProjectionMatrix();
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(w,h,false);
   }
@@ -130,21 +132,58 @@ export class View {
       host.hidden = true;
     }
     const arena = stage.parentElement;
-    new ResizeObserver(() => {
-      const scale = Math.min(arena.clientWidth/386,arena.clientHeight/437);
+    const tabs=arena.parentElement.querySelector('.sections');
+    this.resize=()=>{
+      const scale=Math.min(arena.clientWidth/386,arena.clientHeight/437);
       if (!scale) return;
-      const w = Math.round(width*scale), h = Math.round(height*scale);
-      stage.style.width = w+'px';
-      stage.style.height = h+'px';
-      const dpr = Math.min(2,devicePixelRatio || 1);
+      const w=Math.round(width*scale), h=Math.round(height*scale);
+      stage.style.width=w+'px';
+      stage.style.height=h+'px';
+      // Extend only the coin layers. Keep the machine, controls and hit
+      // targets on their original grid. The bottom nav occludes both layers.
+      const extended=!!this.game.cabinet.returnY;
+      const tabY=tabs.getBoundingClientRect().top;
+      const bottom=tabY-stage.getBoundingClientRect().top;
+      const layerHeight=extended ? Math.max(h,Math.ceil(bottom)) : h;
+      this.worldHeight=height*layerHeight/h;
+      this.tabY=height*bottom/h;
+      arena.toggleAttribute('data-returns',extended);
+      arena.style.setProperty('--drop-space',Math.max(0,tabY-arena.getBoundingClientRect().bottom)+'px');
+      effects.style.height=host.style.height=layerHeight+'px';
+      const dpr=Math.min(2,devicePixelRatio || 1);
       for (const ctx of [this.machine,this.fx]) {
-        ctx.canvas.width = Math.round(w*dpr);
-        ctx.canvas.height = Math.round(h*dpr);
-        ctx.setTransform(ctx.canvas.width/width,0,0,ctx.canvas.height/height,0,0);
+        ctx.canvas.width=Math.round(w*dpr);
+        ctx.canvas.height=Math.round((ctx===this.fx ? layerHeight : h)*dpr);
+        ctx.setTransform(ctx.canvas.width/width,0,0,ctx.canvas.height/(ctx===this.fx ? this.worldHeight : height),0,0);
       }
-      this.coins3D?.resize(w,h,dpr);
+      this.coins3D?.resize(w,layerHeight,dpr,this.worldHeight);
       this.drawMachine();
-    }).observe(arena);
+    };
+    const layout=new ResizeObserver(this.resize);
+    layout.observe(arena);
+    layout.observe(tabs);
+  }
+
+  // Preserve the physical trajectory for re-entry tests. Beyond the rim,
+  // compress lateral overshoot into the visible margin and project the
+  // final descent under the tabs, independent of the screen aspect ratio.
+  displayCoin(c) {
+    const {returnY,outline}=this.game.cabinet;
+    if (!returnY || (!c.overRim && c.state!=='falling')) return c;
+    const [left,rim]=outline[0];
+    const project=(x,y)=>{
+      const depth=Math.max(0,y-rim);
+      const side=c.state==='falling' ? c.returnSide : (x<width/2 ? -1 : 1);
+      const miss=side*(x-width/2)-(width/2-left);
+      if (miss>0 || c.state==='falling') {
+        const offset=26*(1-Math.exp(-(Math.max(0,miss)+depth*.95)/26));
+        x=width/2+side*(width/2-left+offset);
+      }
+      const t=Math.min(1,depth/(returnY-rim));
+      return [x,y+(this.tabY+32-returnY)*t*t];
+    };
+    const [x,y]=project(c.x,c.y),[prevX,prevY]=project(c.prevX,c.prevY);
+    return {...c,x,y,prevX,prevY};
   }
 
   pose(id) {
@@ -228,7 +267,7 @@ export class View {
     this.effects.length=0;
     this.flashes.clear();
     this.cooldowns.clear();
-    this.drawMachine();
+    this.resize();
   }
 
   growth(){
@@ -262,7 +301,8 @@ export class View {
     const size = game.physics.params.coinSize+1.8;
     const colors=chambers[game.key];
     if(this.phase!==this.growth())this.drawMachine();
-    ctx.clearRect(0,0,width,height);
+    ctx.clearRect(0,0,width,this.worldHeight??height);
+    const visible=game.cabinet.returnY ? game.coins.map(c=>this.displayCoin(c)) : game.coins;
     drawBelt(ctx,time,colors.light);
     for (const fan of game.cabinet.fans) drawFanBlades(ctx,fan,time,colors.light);
     for (const slot of game.cabinet.slots) {
@@ -270,13 +310,13 @@ export class View {
       if (flash) drawPad(ctx,game.cabinet,slot,true,colors.pad,flash);
     }
     if (this.coins3D && this.mode.startsWith('Three')) {
-      this.coins3D.draw(game.coins,this.poses,size,alpha);
+      this.coins3D.draw(visible,this.poses,size,alpha);
     } else {
-      this.drawFallback(ctx,size,alpha);
+      this.drawFallback(ctx,size,alpha,visible);
     }
     if(!this.low && !this.reduced && this.phase){
       let halos=0;
-      for (const coin of game.coins) {
+      for (const coin of visible) {
         if (coin.state!=='active'||coin.tier!==game.highest||coin.type==='special')continue;
         const x=coin.prevX+(coin.x-coin.prevX)*alpha,y=coin.prevY+(coin.y-coin.prevY)*alpha;
         const color=tierColor(coin.tier);
@@ -285,8 +325,8 @@ export class View {
         if(++halos>=8)break;
       }
     }
-    for (const special of game.cardEngine.specials) {
-      if (!['belt','active'].includes(special.state)) continue;
+    for (const special of visible) {
+      if (special.type!=='special'||!['belt','active','falling'].includes(special.state)) continue;
       const x=special.prevX+(special.x-special.prevX)*alpha;
       const y=special.prevY+(special.y-special.prevY)*alpha;
       ctx.save();
@@ -329,8 +369,8 @@ export class View {
     this.drawEffects(ctx,dt);
   }
 
-  drawFallback(ctx,size,alpha) {
-    for (const coin of this.game.coins) {
+  drawFallback(ctx,size,alpha,visible) {
+    for (const coin of visible) {
       if (coin.state === 'queued' || coin.state === 'waiting') continue;
       const p = this.poses.get(coin.id);
       const radius = size*p.scale, tilt = 0.21+0.79*Math.abs(Math.cos(p.y)*Math.cos(p.x));

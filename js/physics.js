@@ -93,6 +93,7 @@ export class Physics {
     Object.assign(coin,{startAt,x:inlet.start,y:inlet.y,vx:inlet.speed,vy:0,
       state:startAt > this.time ? 'waiting' : 'belt',entered:false});
     coin.low = 0;
+    coin.returnSide=0;
     coin.outside = 0;
     coin.overRim=false;
     coin.contacts.clear();
@@ -115,12 +116,34 @@ export class Physics {
     if (remaining > 0) this.advance(coin,remaining);
   }
 
+  // Once a downward crossing has missed the opening, keep the original
+  // body on screen but remove it from rails, pairs, rewards and MERGE.
+  leaveCabinet(coin) {
+    if (!this.cabinet.returnY) return this.queue(coin);
+    coin.entered=false;
+    coin.overRim=false;
+    coin.state='falling';
+    coin.returnSide=coin.x<width/2 ? -1 : 1;
+    coin.outside=0;
+    coin.contacts.clear();
+    coin.passing=null;
+    coin.pairDelay=0;
+  }
+
+  fall(coin,h) {
+    coin.vy=Math.min(this.params.maxSpeed,coin.vy+this.params.gravity*h);
+    coin.x+=coin.vx*h;
+    coin.y+=coin.vy*h;
+    if (coin.y>=this.cabinet.returnY) this.queue(coin);
+  }
+
   queue(coin) {
-    if (coin.state!=='active') return;
+    if (coin.state!=='active' && coin.state!=='falling') return;
+    const delay=coin.state==='falling' ? .065 : .30;
     coin.overRim=false;
     coin.entered = false;
     coin.state = 'queued';
-    coin.readyAt = this.time + 0.30;
+    coin.readyAt = this.time + delay;
     this.emit({kind:'reinsert',coin});
   }
 
@@ -141,6 +164,7 @@ export class Physics {
       }
       for (const coin of this.coins) {
         if (coin.state === 'active') this.advance(coin,h);
+        else if (coin.state==='falling') this.fall(coin,h);
         else if (coin.state === 'belt' || coin.state === 'waiting')
           this.feed(coin,this.time-(substeps-1-n)*h,h);
       }
@@ -184,7 +208,7 @@ export class Physics {
         coin.overRim=false;
         coin.outside=0;
       } else {
-        if ((coin.outside+=dt)>.11 || coin.y>height+30) this.queue(coin);
+        if (this.cabinet.returnY || (coin.outside+=dt)>.11 || coin.y>height+30) this.leaveCabinet(coin);
         return;
       }
     }
@@ -216,7 +240,7 @@ export class Physics {
     }
     if (coin.entered && !inside(coin.x,coin.y,this.cabinet.outline)) coin.outside += dt;
     else coin.outside = 0;
-    if (coin.outside > 0.11 || coin.y > height+30 || coin.x < -30 || coin.x > width+30) this.queue(coin);
+    if (coin.outside > 0.11 || coin.y > height+30 || coin.x < -30 || coin.x > width+30) this.leaveCabinet(coin);
   }
 
   hitWall(coin,wall,r) {
@@ -314,15 +338,20 @@ export class Physics {
     const tangent = dot(coin.vx,coin.vy,-ny,nx)*(1-p.friction);
     const floor = ny < -0.42 ? p.bounce*(-ny) : 0;
     let normal = Math.max(floor,-incoming*(isPad ? p.pad : p.wall),isFan ? p.fan*0.78 : 0);
+    let steep=false;
     const spring=isPad && surface.id==='floor' && this.cabinet.floorDrive;
     if (isPad) {
       if (spring) {
-        // A powered floor restores weak landings but cannot compound energy.
-        // The outer springs launch slightly higher than the centre.
-        const offset=Math.min(1,Math.abs(coin.x-200)/142);
-        const drive=spring.base+spring.edge*offset+(this.random()-.5)*spring.variation;
-        normal=Math.min(spring.limit,Math.max(normal,drive));
-        normal*=this.padScale;
+        // Choose a launch energy, not a scripted trajectory. Horizontal
+        // speed, wall contacts and subsequent collisions alter the apex.
+        // At high density, more climbs end early in a collision.
+        const density=Math.max(0,Math.min(1,(this.coins.length-3)/97));
+        const crowd=density*(.6+.4*density)*spring.crowd;
+        const roll=this.random(), low=roll<spring.lowWeight-crowd;
+        steep=!low;
+        const target=low ? spring.low-12*crowd : roll<1-spring.highWeight-.42*crowd ? spring.middle : spring.high;
+        const lift=coin.y-target+(this.random()-.5)*(low ? 28 : 10);
+        normal=Math.sqrt(2*p.gravity*Math.max(0,lift))*p.pad/defaults.pad;
       } else {
         // Preserve weak glancing contacts on the angled rails.
         const weight=Math.max(0,Math.min(1,(normal-460)/140));
@@ -346,14 +375,21 @@ export class Physics {
         vy += ny*(62-separation);
       }
     }
-    const spread=spring ? spring.spread : 1;
-    const angle = surface.kind==='field' ? 0 : (this.random()-0.5)*p.jitter*2*spread;
-    coin.vx = vx*Math.cos(angle)-vy*Math.sin(angle);
-    coin.vy = vy*Math.cos(angle)+vx*Math.sin(angle);
+    if (spring) {
+      // Retain lateral momentum without compounding vertical speed.
+      const kick=(this.random()-.5)*2*spring.kick*p.jitter/defaults.jitter;
+      coin.vx=Math.max(-335,Math.min(335,vx*.83+kick))*(steep ? spring.steep : 1);
+      coin.vy=vy;
+    } else {
+      const angle=surface.kind==='field' ? 0 : (this.random()-.5)*p.jitter*2;
+      coin.vx=vx*Math.cos(angle)-vy*Math.sin(angle);
+      coin.vy=vy*Math.cos(angle)+vx*Math.sin(angle);
+      // The uncovered ends of the base remain ordinary, unpaid wall.
+      // Redirect near-vertical corner bounces gently toward the pad.
+      if (this.cabinet.floorDrive && surface.kind==='wall' && ny<-.99 && Math.abs(coin.vx)<38)
+        coin.vx=coin.x<width/2 ? 38 : -38;
+    }
     this.cap(coin);
-    // The missing fans leave little lateral motion. Vary the launch angle
-    // but bound conversion of horizontal speed back into vertical speed.
-    if (spring) coin.vy=Math.max(coin.vy,-normal*1.035);
     coin.lastHit = this.time;
     if (!isPad || (-incoming >= 28 && !coin.contacts.has(surface.id))) {
       this.emit({kind:surface.kind,coin,id:surface.id,x:coin.x-nx*p.radius,y:coin.y-ny*p.radius,nx,ny,speed:-incoming,
@@ -427,7 +463,20 @@ export class Physics {
         const ny = distance > 0.0001 ? dy/distance : Math.sin(angle);
         const rvx = a.vx-b.vx, rvy = a.vy-b.vy;
         const approach = dot(rvx,rvy,nx,ny);
-        if (p.pairMode === 'selective' && (approach < p.pairSpeed || approach < Math.hypot(rvx,rvy)*p.pairAngle)) continue;
+        // Only a catch-up within 60 degrees gets the lower thresholds.
+        // Two identical velocities cannot produce a collision impulse.
+        let following=false;
+        if (p.pairMode==='selective') {
+          const factor=this.cabinet.followingFactor ?? 1;
+          if (approach<p.pairSpeed*factor) continue;
+          if (this.cabinet.followingFactor) {
+            const alignment=dot(a.vx,a.vy,b.vx,b.vy);
+            following=alignment>0 && 4*alignment*alignment >=
+              (a.vx*a.vx+a.vy*a.vy)*(b.vx*b.vx+b.vy*b.vy);
+          }
+          const threshold=following ? factor : 1;
+          if (approach<p.pairSpeed*threshold || approach<Math.hypot(rvx,rvy)*p.pairAngle*threshold) continue;
+        }
         const push = (diameter-distance)*0.5+0.01;
         a.x -= push*nx;
         a.y -= push*ny;
@@ -447,7 +496,7 @@ export class Physics {
         this.cap(b);
         this.constrainGate(a);
         this.constrainGate(b);
-        this.emit({kind:'pair',coin:a,other:b,speed:approach});
+        this.emit({kind:'pair',coin:a,other:b,speed:approach,following});
       }
     }
   }

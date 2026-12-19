@@ -366,7 +366,8 @@ export function restore(text,emit=()=>{},{deferMissions=false}={}) {
       check(card && card.category==='COINS' && cardAccess(a.cards,card) && a.cards.owned[card.id] &&
         integer(c.cardLevel) && c.cardLevel>=1 && c.cardLevel<=card.max && integer(c.hits) && c.hits<card.effect(c.cardLevel).hits);
     }
-    check(['active','queued','waiting','belt','merging'].includes(c.state) && typeof c.entered==='boolean');
+    check((['active','queued','waiting','belt','merging'].includes(c.state) ||
+      (c.state==='falling' && !!cabinets[r.key].returnY && [-1,1].includes(c.returnSide) && !c.entered && !c.overRim)) && typeof c.entered==='boolean');
     check(['x','y','vx','vy','prevX','prevY','low','outside'].every(k=>Number.isFinite(c[k])));
     if (c.state==='queued') check(finite(c.readyAt));
     if (['waiting','belt'].includes(c.state)) check(finite(c.startAt));

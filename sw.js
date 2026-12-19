@@ -14,7 +14,7 @@ const assets = {
   "./js/cards.js": "1e9c6ac2c175eb000960f5edf48c5473859b9368c84160839235fb09819c8943",
   "./js/chamber-ui.js": "a8f58b9bd17b7e232568a4b9797f5875c63a3bc2e0e69222313c09fd0302a52c",
   "./js/collection.js": "49d55832fe4fc8bac1d8e972f691f56f702872013ee2923c80045a4485a86d15",
-  "./js/config.js": "85550f01fd357a9a2e0cf0d84208b52b7f1aed201005daa3c84251ba0f5b4b7d",
+  "./js/config.js": "ab955e4d26dc71203cec9d3d7b81c20ad4057acc7e2086e42f54725790760c98",
   "./js/economy.js": "8ed7355ef6e5845a428db391e26222dbc53e76990e5d5be16faca173b4be47ef",
   "./js/essence-ui.js": "644a59382e163b56e4a84530c425ee11b026809a940f7b939b7bf7910e7d7e81",
   "./js/essence.js": "71928b653732baac23b95b9890f074f3dc17a14b96b981fcf35128e757c6dede",
@@ -33,13 +33,13 @@ const assets = {
   "./js/pack-ui.js": "f301b32d5c45d03291e6c4afe3d9b9881debdbf13b985e4ddacbec95d6bd6b51",
   "./js/packs.js": "ff708017826ae6ce37c44292dc4f731643c6c6e3a775b8554b940705d0c8b954",
   "./js/pad-geometry.js": "efbbc2ab69ad246442b85bf6c4b1ad00e34c5c7b4f634d5472e321323ee011c2",
-  "./js/physics.js": "ce175225ab9af3d3daafca9c1fe553f70801ca89367e7e0015f8934dd94a28ac",
+  "./js/physics.js": "0994508908518cddddd3744aeb6192d3b285c134ad5972095a54db10dc5fa125",
   "./js/power.js": "fbbe115fb6e50c4bce51f116006ec122d1ad29d5cb0849b70b7ce263b75c8376",
   "./js/production.js": "4ab8040ba7d05dec753cadba95270d71a933f55574f3262816ccfa4e074b109a",
-  "./js/profile.js": "a66d248d995b3c4ba9f6e0ca1dc66d626d75cc79edc40d2aa2f28ef943f94f9b",
+  "./js/profile.js": "cd90a688edd96f586d020cbe99252ed9ce86fdd63434764f82603d31c6c7fffd",
   "./js/pwa.js": "d602391131f5973329541f424b61d18e35247ca76f0608d7a4530bff022c992c",
-  "./js/render.js": "82f0e0f812c47e816d2e6fbced2a3813e0d55e9f7b5df7895c6e6a5301d67171",
-  "./js/save.js": "82b0d5af9fda32d227dc71c84f6c045ed750a2f6bfb8f711fbb26579210376b2",
+  "./js/render.js": "0d291da432139f44c118732f9631d23756306760108d3b18b47a6bccfc04eb40",
+  "./js/save.js": "045a553e01e4f1ea29901dddc14ae30bc260a62f7ee3116a51eba0ccc8cddf6f",
   "./js/skills.js": "3006c1f1bef9023a1f9de93dbc92b1615cd329906dddb7c41f683fa9160f487a",
   "./js/sky.js": "fcaa7599f36c5a2c6558fab3f1cd59df4f44f25f9d798cb1165be8af8e71f6f0",
   "./js/sound.js": "bf0e5ee4a4472cfc18e6cd72b5d17cf25c7fbaa02061a6130430af450dfd6404",
@@ -48,14 +48,14 @@ const assets = {
   "./js/tree.js": "34a05dfc2910a798af13ade206f5184207c7cebc23675393a05bf0c230c78c8a",
   "./js/visual-theme.js": "010fd861f2fdca821de2bf4d6c2a65fe0c722281402ab327cd51d575600512f8",
   "./manifest.webmanifest": "d98ec42efcbf90ee11ca733e57dda4838e2949ec73b0ed18ad470e8069620555",
-  "./style.css": "7f9228e14cf6d293a8a12a206eee92a14b715e2188e4cd64fdd37ee2e434b0c0",
+  "./style.css": "56b5dff7c08a0de33fd7d10d9cb8e4e70dda338aaedec53c87e45a4449a35e54",
   "./vendor/LICENSE": "bfe119ea4fd413f5f7ca3fcd63adb0c4a073ed39daa2fe7d3e6b769e21272601",
   "./vendor/three.core.min.js": "61ba0df005b05991361d040d8ff670e1aadfd0ce7aeebd1fdb0725957a8957de",
   "./vendor/three.module.min.js": "e2b5ee6bccd38fd6d8a2428546b83c5f2426d84b152ef82be8055556e3b40eb6"
 };
 const scope = new URL(self.registration.scope);
 const cachePrefix = 'bounce-lab-shell:' + encodeURIComponent(scope.pathname) + ':';
-const cacheName = cachePrefix + "1.0-rc5-4ccb6acbfd06fb92";
+const cacheName = cachePrefix + "1.0-rc6-4f38bc1c86e1671a";
 const assetURLs = new Map(Object.entries(assets).map(([path, hash]) =>
   [new URL(path, scope).href, hash]));
 const indexURL = new URL('index.html', scope).href;

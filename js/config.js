@@ -74,8 +74,8 @@ function strip(outline, first, last, id, label, inset) {
 const extendedPrices = [...economy.padPrices,100000000,2000000000];
 const heart = [[170,122],[145,105],[113,94],[80,97],[54,113],[37,144],[32,180],[38,221],[57,261],[84,301],[160,387],[200,425],[240,387],[316,301],[343,261],[362,221],[368,180],[363,144],[346,113],[320,97],[287,94],[255,105],[230,122]];
 const flat = [[48,122],[48,397],[352,397],[352,122]];
-// Preserve the centres of all four side pads from the former bevelled rail.
-const flatOffset = at => (149+217*at-122)/275;
+// Positions are in cabinet space, measured to the centre of the contact strip.
+const flatOffset = y => (y-flat[0][1])/(flat[1][1]-flat[0][1]);
 const diamond = [[200,154],[218,173],[200,192],[182,173]];
 function diamondPad(edge,id,label,side) {
   const pad = mount(diamond,edge,id,label,Math.hypot(18,19));
@@ -99,15 +99,17 @@ export const cabinets = {
     padPrices:[460,...economy.padPrices.slice(1)],
     outline: flat,
     launchVX:94, launchSpread:92,
-    floorDrive:{base:484,edge:102,variation:96,limit:654,spread:10},
+    floorDrive:{low:158,middle:111,high:93,lowWeight:.685,highWeight:.10,kick:175,steep:.27,crowd:.40},
+    followingFactor:.5,
+    returnY:660,
     fans: [],
     obstacles: [],
     slots: [
-      mount(flat,1,'floor','底面',flat[2][0]-flat[1][0]),
-      mount(flat,0,'left-low','左壁下部',68,flatOffset(.75)),
-      mount(flat,2,'right-low','右壁下部',68,1-flatOffset(.75)),
-      mount(flat,0,'left-high','左壁上部',68,flatOffset(.25)),
-      mount(flat,2,'right-high','右壁上部',68,1-flatOffset(.25))
+      mount(flat,1,'floor','底面',240),
+      mount(flat,0,'left-low','左壁下部',100,flatOffset(313)),
+      mount(flat,2,'right-low','右壁下部',100,1-flatOffset(313)),
+      mount(flat,0,'left-high','左壁上部',100,flatOffset(188)),
+      mount(flat,2,'right-high','右壁上部',100,1-flatOffset(188))
     ]
   },
   heart: {
