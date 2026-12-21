@@ -1,4 +1,4 @@
-import { padSpeedScale, pairGraceSeconds, defaults, inlet, width, height } from './config.js';
+import { padInclinedMinNormalSpeed, padMinNormalSpeed, padVerticalExponent, padSpeedScale, pairGraceSeconds, defaults, inlet, width, height } from './config.js';
 import { padSections } from './pad-geometry.js';
 
 const dot = (x,y,nx,ny) => x * nx + y * ny;
@@ -24,6 +24,9 @@ export class Physics {
   constructor(cabinet, emit = () => {}, random = Math.random) {
     this.params = { ...defaults };
     this.pairGrace=pairGraceSeconds;
+    this.padMinNormalSpeed=padMinNormalSpeed;
+    this.padInclinedMinNormalSpeed=padInclinedMinNormalSpeed;
+    this.padVerticalExponent=padVerticalExponent;
     this.containment=false;
     this.emit = emit;
     this.random = random;
@@ -289,7 +292,11 @@ export class Physics {
     const pad = ny > 0 ? edge.pad : null;
     const held = pad && edges.some(e => e.pad && coin.contacts.has(e.pad.id));
     if (held) coin.contacts.add(pad.id);
-    this.reflect(coin,nx,ny,pad ?? edge);
+    // Separate using the geometric contact normal, but launch a padded
+    // obstacle from the actual face (including next to vertices).
+    if (pad && dot(coin.vx,coin.vy,nx,ny)<-.25)
+      this.reflect(coin,edge.nx,edge.ny,pad);
+    else if (!pad) this.reflect(coin,nx,ny,edge);
   }
 
   hitSegment(coin,surface,r,response = surface) {
@@ -319,7 +326,9 @@ export class Physics {
       // Correct both penetrations at a joint, but do not apply a second
       // impulse for a pad and its neighbouring rail in one substep.
       if (!this.railImpact || (this.railImpact==='wall' && response.kind==='wall')) {
-        if (this.reflect(coin,nx,ny,response)) this.railImpact=response.kind;
+        const isPad = response.kind==='pad';
+        if (this.reflect(coin,isPad ? surface.nx : nx,isPad ? surface.ny : ny,response))
+          this.railImpact=response.kind;
       }
     }
     return true;
@@ -353,9 +362,11 @@ export class Physics {
         const lift=coin.y-target+(this.random()-.5)*(low ? 28 : 10);
         normal=Math.sqrt(2*p.gravity*Math.max(0,lift))*p.pad/defaults.pad;
       } else {
-        // Preserve weak glancing contacts on the angled rails.
+        // Let incoming speed affect the bounce without amplifying strong impacts indefinitely.
         const weight=Math.max(0,Math.min(1,(normal-460)/140));
         normal*=1-(1-this.padScale)*weight;
+        if (this.padMinNormalSpeed>0)
+          normal=Math.min(normal,Math.max(540,-incoming));
         if (surface.id==='floor' && this.cabinet.floorLimit) normal=Math.min(normal,this.cabinet.floorLimit);
       }
     }
@@ -381,9 +392,24 @@ export class Physics {
       coin.vx=Math.max(-335,Math.min(335,vx*.83+kick))*(steep ? spring.steep : 1);
       coin.vy=vy;
     } else {
-      const angle=surface.kind==='field' ? 0 : (this.random()-.5)*p.jitter*2;
-      coin.vx=vx*Math.cos(angle)-vy*Math.sin(angle);
-      coin.vy=vy*Math.cos(angle)+vx*Math.sin(angle);
+      const angle=surface.kind==='field' ? 0 : (this.random()-0.5)*p.jitter*2;
+      if (isPad && this.padMinNormalSpeed>0) {
+        // Apply jitter in the contact frame, then bound both components.
+        // A vertical rail can drive a long horizontal crossing. Apply less
+        // drive where the same impulse would lift or pin a coin vertically.
+        const verticalWeight=nx**this.padVerticalExponent;
+        const minimum=Math.min(p.maxSpeed,this.padInclinedMinNormalSpeed+
+          (this.padMinNormalSpeed-this.padInclinedMinNormalSpeed)*verticalWeight);
+        const drive=Math.max(minimum,normal);
+        const normalOut=Math.min(p.maxSpeed,Math.max(minimum,drive*Math.cos(angle)-tangent*Math.sin(angle)));
+        const tangentLimit=Math.sqrt(Math.max(0,p.maxSpeed**2-normalOut**2));
+        const tangentOut=Math.max(-tangentLimit,Math.min(tangentLimit,drive*Math.sin(angle)+tangent*Math.cos(angle)));
+        coin.vx=nx*normalOut-ny*tangentOut;
+        coin.vy=ny*normalOut+nx*tangentOut;
+      } else {
+        coin.vx=vx*Math.cos(angle)-vy*Math.sin(angle);
+        coin.vy=vy*Math.cos(angle)+vx*Math.sin(angle);
+      }
       // The uncovered ends of the base remain ordinary, unpaid wall.
       // Redirect near-vertical corner bounces gently toward the pad.
       if (this.cabinet.floorDrive && surface.kind==='wall' && ny<-.99 && Math.abs(coin.vx)<38)

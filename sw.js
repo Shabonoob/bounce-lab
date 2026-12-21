@@ -14,7 +14,7 @@ const assets = {
   "./js/cards.js": "1e9c6ac2c175eb000960f5edf48c5473859b9368c84160839235fb09819c8943",
   "./js/chamber-ui.js": "a8f58b9bd17b7e232568a4b9797f5875c63a3bc2e0e69222313c09fd0302a52c",
   "./js/collection.js": "49d55832fe4fc8bac1d8e972f691f56f702872013ee2923c80045a4485a86d15",
-  "./js/config.js": "ab955e4d26dc71203cec9d3d7b81c20ad4057acc7e2086e42f54725790760c98",
+  "./js/config.js": "aee438d3d7c24f31b82582d46c8c8a6f51520cb8cb853e2f166bad061039b99e",
   "./js/economy.js": "8ed7355ef6e5845a428db391e26222dbc53e76990e5d5be16faca173b4be47ef",
   "./js/essence-ui.js": "644a59382e163b56e4a84530c425ee11b026809a940f7b939b7bf7910e7d7e81",
   "./js/essence.js": "71928b653732baac23b95b9890f074f3dc17a14b96b981fcf35128e757c6dede",
@@ -33,10 +33,10 @@ const assets = {
   "./js/pack-ui.js": "f301b32d5c45d03291e6c4afe3d9b9881debdbf13b985e4ddacbec95d6bd6b51",
   "./js/packs.js": "ff708017826ae6ce37c44292dc4f731643c6c6e3a775b8554b940705d0c8b954",
   "./js/pad-geometry.js": "efbbc2ab69ad246442b85bf6c4b1ad00e34c5c7b4f634d5472e321323ee011c2",
-  "./js/physics.js": "0994508908518cddddd3744aeb6192d3b285c134ad5972095a54db10dc5fa125",
+  "./js/physics.js": "aef9b0d88f7ddd2248bc8b2ca34b2bdec223f0899e9279a324e884ad15d25c07",
   "./js/power.js": "fbbe115fb6e50c4bce51f116006ec122d1ad29d5cb0849b70b7ce263b75c8376",
   "./js/production.js": "4ab8040ba7d05dec753cadba95270d71a933f55574f3262816ccfa4e074b109a",
-  "./js/profile.js": "cd90a688edd96f586d020cbe99252ed9ce86fdd63434764f82603d31c6c7fffd",
+  "./js/profile.js": "48ed9ad312bfd19912ef468b8a5063dd7ab8c377f5af7e907c880e2c0cec609b",
   "./js/pwa.js": "d602391131f5973329541f424b61d18e35247ca76f0608d7a4530bff022c992c",
   "./js/render.js": "0d291da432139f44c118732f9631d23756306760108d3b18b47a6bccfc04eb40",
   "./js/save.js": "045a553e01e4f1ea29901dddc14ae30bc260a62f7ee3116a51eba0ccc8cddf6f",
@@ -55,7 +55,7 @@ const assets = {
 };
 const scope = new URL(self.registration.scope);
 const cachePrefix = 'bounce-lab-shell:' + encodeURIComponent(scope.pathname) + ':';
-const cacheName = cachePrefix + "1.0-rc6-4f38bc1c86e1671a";
+const cacheName = cachePrefix + "1.0-rc7-32015593865da6df";
 const assetURLs = new Map(Object.entries(assets).map(([path, hash]) =>
   [new URL(path, scope).href, hash]));
 const indexURL = new URL('index.html', scope).href;
